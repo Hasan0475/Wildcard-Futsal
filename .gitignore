@@ -1,0 +1,15 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+
+# Hosting & tool caches
+.vercel/
+.netlify/
+.vite/
+
+# Logs & OS files
+*.log
+.DS_Store
+Thumbs.db

@@ -1,4 +1,4 @@
-import { BALL, MATCH, PITCH, PLAYER, teamAttackSign, WILDCARD } from '../constants.ts';
+import { BALL, isPerfectRelease, MATCH, PITCH, PLAYER, SHOT, teamAttackSign, WILDCARD } from '../constants.ts';
 import type {
   BallState,
   HumanInput,
@@ -149,25 +149,60 @@ export function fireShot(
     return;
   }
 
-  const speed = lerp(tuning.shotMinSpeed, tuning.shotMaxSpeed, ratio) * (mega ? WILDCARD.MEGA_KICK_MULT : 1);
+  const perfect = isPerfectRelease(ratio);
+  const speed =
+    lerp(tuning.shotMinSpeed, tuning.shotMaxSpeed, ratio) *
+    (mega ? WILDCARD.MEGA_KICK_MULT : 1) *
+    (perfect ? SHOT.PERFECT_SPEED_MULT : 1);
   const loft = shotVerticalSpeed(heldFraction, tuning.shotMaxLoft);
-  const aim = blendAim(
-    input.moveX,
-    input.moveZ,
-    player.facing,
-    mouthX - player.pos.x,
-    mouthZ - player.pos.z,
-    tuning.shotAssistWeight,
-  );
+  const aim = shotAim(state, player, input, mouthX, mouthZ, attack);
   const side = aim.x * Math.sin(player.facing) - aim.z * Math.cos(player.facing);
   ball.homingTeam = null;
   ball.megaPower = mega;
   releaseBall(state, player, ball, locks, aim.x * speed, loft, aim.z * speed, side * 6);
+  ball.perfectStrike = perfect;
   emit(state, 'shot', ball.pos, {
     team: player.team,
     playerId: player.id,
     intensity: 0.55 + 0.45 * ratio,
+    perfect,
   });
+}
+
+/**
+ * Shot direction. Pushing the stick toward goal with a sideways lean picks that
+ * corner (just inside the post); a straight or neutral stick aims near the
+ * middle. A stick pointed away from goal keeps the player's own aim, and an
+ * assist weight of 0 means raw stick aim.
+ */
+function shotAim(
+  state: MatchState,
+  player: PlayerState,
+  input: HumanInput,
+  mouthX: number,
+  mouthZ: number,
+  attack: 1 | -1,
+): { x: number; z: number } {
+  const assist = state.tuning.shotAssistWeight;
+  const stickMag = Math.hypot(input.moveX, input.moveZ);
+  // AI shooters choose (and miss) their own target, so their stick is taken as-is.
+  if (assist <= 0 || player.controlledBy === 'ai') {
+    return blendAim(input.moveX, input.moveZ, player.facing, mouthX - player.pos.x, mouthZ - player.pos.z, 0);
+  }
+  const towardGoal = stickMag < 0.18 || input.moveX * attack > -0.2 * stickMag;
+  if (!towardGoal) {
+    return blendAim(input.moveX, input.moveZ, player.facing, mouthX - player.pos.x, mouthZ - player.pos.z, assist);
+  }
+  const scale = attack > 0 ? state.goalScale.right : state.goalScale.left;
+  const halfW = PITCH.GOAL_HALF_WIDTH * scale;
+  let targetZ = mouthZ;
+  if (stickMag >= 0.18 && Math.abs(input.moveZ) / stickMag >= SHOT.CORNER_STICK_RATIO) {
+    targetZ = Math.sign(input.moveZ) * (halfW - SHOT.CORNER_INSET);
+  }
+  const dx = mouthX - player.pos.x;
+  const dz = targetZ - player.pos.z;
+  const d = Math.hypot(dx, dz) || 1;
+  return { x: dx / d, z: dz / d };
 }
 
 function beginCharge(player: PlayerState, locks: PlayerLocks, kind: 'pass' | 'shot'): void {

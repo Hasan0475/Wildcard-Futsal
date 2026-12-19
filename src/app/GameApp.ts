@@ -5,6 +5,7 @@ import { SceneRenderer } from '../render/SceneRenderer.ts';
 import { DEFAULT_CONFIG, DEFAULT_TUNING, MATCH } from '../sim/constants.ts';
 import type {
   MatchConfig,
+  MatchEvent,
   MatchState,
   SimulationEngine,
   StadiumTheme,
@@ -95,6 +96,9 @@ export class GameApp {
   private rafId: number | null = null;
   private lastFrameMs = 0;
   private accumulator = 0;
+  /** Brief slow-motion pulse for big moments (real seconds remaining, sim time scale). */
+  private slowMoRemaining = 0;
+  private slowMoScale = 1;
 
   constructor(root: HTMLElement, createEngine: EngineFactory) {
     this.rootEl = root;
@@ -206,6 +210,8 @@ export class GameApp {
     this.currState = cloneStateSnapshot(next);
     this.prevState = cloneStateSnapshot(next);
     this.accumulator = 0;
+    this.slowMoRemaining = 0;
+    this.slowMoScale = 1;
     this.inMenu = false;
     this.paused = false;
     this.input.clearAll();
@@ -256,6 +262,27 @@ export class GameApp {
     this.hud.syncTuningValues(DEFAULT_TUNING);
   }
 
+  private triggerSlowMo(events: readonly MatchEvent[]): void {
+    for (const ev of events) {
+      let scale = 1;
+      let duration = 0;
+      if (ev.type === 'keeper_save') {
+        scale = 0.3;
+        duration = 0.45;
+      } else if (ev.type === 'post_hit' && (ev.intensity ?? 0) > 0.35) {
+        scale = 0.45;
+        duration = 0.3;
+      } else if (ev.type === 'shot' && ev.perfect) {
+        scale = 0.55;
+        duration = 0.2;
+      }
+      if (duration > 0 && (scale < this.slowMoScale || this.slowMoRemaining <= 0)) {
+        this.slowMoScale = scale;
+        this.slowMoRemaining = duration;
+      }
+    }
+  }
+
   private loop(nowMs: number): void {
     const rawDt = Math.min(0.05, Math.max(0, (nowMs - this.lastFrameMs) / 1000));
     this.lastFrameMs = nowMs;
@@ -275,11 +302,18 @@ export class GameApp {
       !this.inMenu && !this.paused && this.currState.phase !== 'full_time';
 
     if (shouldSimulate) {
-      const timeScale =
+      const goalScale =
         this.currState.phase === 'goal_scored' &&
         this.currState.phaseTimer > MATCH.GOAL_CELEBRATION_DURATION - 0.72
           ? 0.42
           : 1.0;
+      let pulseScale = 1;
+      if (this.slowMoRemaining > 0) {
+        this.slowMoRemaining = Math.max(0, this.slowMoRemaining - rawDt);
+        // Ease back to full speed over the pulse's last third.
+        pulseScale = this.slowMoScale + (1 - this.slowMoScale) * Math.max(0, 1 - this.slowMoRemaining * 3);
+      }
+      const timeScale = Math.min(goalScale, pulseScale);
 
       this.accumulator += rawDt * timeScale;
 
@@ -294,6 +328,7 @@ export class GameApp {
           this.sound.handleEvents(this.currState.events);
           this.renderer.handleEvents(this.currState.events);
           this.hud.handleEvents(this.currState.events, this.currState);
+          this.triggerSlowMo(this.currState.events);
         }
 
         this.accumulator -= MATCH.FIXED_DT;

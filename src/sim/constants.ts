@@ -47,6 +47,21 @@ export const PLAYER = {
   TACKLE_ARC_COS: 0.25,
 } as const;
 
+/** Shot skill: a release inside the perfect window is faster and harder to save. */
+export const SHOT = {
+  PERFECT_MIN: 0.8,
+  PERFECT_MAX: 0.95,
+  PERFECT_SPEED_MULT: 1.08,
+  /** How far inside the post a corner-aimed shot targets. */
+  CORNER_INSET: 0.38,
+  /** Stick must point at least this much sideways (of its length) to pick a corner. */
+  CORNER_STICK_RATIO: 0.38,
+} as const;
+
+export function isPerfectRelease(chargeRatio: number): boolean {
+  return chargeRatio >= SHOT.PERFECT_MIN && chargeRatio <= SHOT.PERFECT_MAX;
+}
+
 export const MATCH = {
   FIXED_DT: 1 / 60,
   KICKOFF_DURATION: 1.0,

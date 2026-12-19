@@ -386,6 +386,10 @@ export function decideAiInput(
         mem.pendingHeld = 0;
         mem.sentPress = false;
         mem.pendingTime = 0.12 + clamp(goalDist / 18, 0, 0.28);
+        // Skilled shooters sometimes time a perfect release.
+        if (rng.next() < clamp(profile.shotAccuracy - 0.6, 0, 0.35)) {
+          mem.pendingTime = state.tuning.shotChargeTime * 0.87;
+        }
         const noise = aimNoise(profile.shotAccuracy, rng);
         // Pick the corner away from the keeper (or the open side of the goal).
         const keeper = state.keepers.find((k) => k.team !== player.team);

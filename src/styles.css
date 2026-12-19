@@ -223,6 +223,87 @@ body,
   background: linear-gradient(90deg, #ffd166, #ff6b6b);
 }
 
+/* Perfect-release window on the shot power bar (80%–95% charge) */
+.meter-track:has(.perfect-zone) {
+  position: relative;
+}
+
+.perfect-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 80%;
+  width: 15%;
+  z-index: 1;
+  pointer-events: none;
+  background: rgba(46, 242, 255, 0.2);
+  box-shadow: inset 0 0 0 1px rgba(46, 242, 255, 0.85);
+  border-radius: 2px;
+}
+
+.meter-fill.power.perfect {
+  background: linear-gradient(90deg, #2ef2ff, #c4fbff);
+  box-shadow: 0 0 10px rgba(46, 242, 255, 0.9);
+}
+
+/* Big-moment callouts (saves, post hits, perfect strikes, fouls) */
+.callout {
+  position: absolute;
+  top: 27%;
+  left: 50%;
+  transform: translate(-50%, -50%) scale(0.6);
+  opacity: 0;
+  pointer-events: none;
+  font-size: clamp(30px, 4.6vw, 52px);
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  text-shadow: 0 6px 24px rgba(0, 0, 0, 0.7), 0 0 18px currentColor;
+}
+
+.callout.visible {
+  animation: calloutPop 1.1s cubic-bezier(0.2, 0.9, 0.2, 1.15) forwards;
+}
+
+.callout.blue {
+  color: #69b4ff;
+}
+
+.callout.red {
+  color: #ff6b7a;
+}
+
+.callout.gold {
+  color: var(--accent-gold);
+}
+
+.callout.cyan {
+  color: #6ef6ff;
+}
+
+@keyframes calloutPop {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.6) rotate(-4deg);
+  }
+  14% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1.12) rotate(-2deg);
+  }
+  28% {
+    transform: translate(-50%, -50%) scale(1) rotate(-2deg);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(1) rotate(-2deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -60%) scale(0.96) rotate(-2deg);
+  }
+}
+
 /* Controls Hint Pill */
 .controls-hint {
   position: absolute;

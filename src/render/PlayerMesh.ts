@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { isPerfectRelease, SHOT } from '../sim/constants.ts';
 import type { HumanSlot, KeeperState, PlayerState, StadiumTheme, TeamId } from '../sim/types.ts';
 
 /** Goalkeeper kits contrast with both outfield teams. */
@@ -823,7 +824,9 @@ export class PlayerVisual {
       }
       if (curr.chargeType === 'pass') {
         this.chargeArcMat.color.setHex(0x2ed573);
-      } else if (curr.chargeRatio > 0.85) {
+      } else if (isPerfectRelease(curr.chargeRatio)) {
+        this.chargeArcMat.color.setHex(0x2ef2ff);
+      } else if (curr.chargeRatio > SHOT.PERFECT_MAX) {
         this.chargeArcMat.color.setHex(0xff4757);
       } else {
         this.chargeArcMat.color.setHex(0xffd166);

@@ -54,6 +54,9 @@ export class SceneRenderer {
   private readonly camPos = new THREE.Vector3(0, 14.5, 15.2);
   private readonly camTarget = new THREE.Vector3(0, 0.3, 0);
   private shakeIntensity = 0;
+  /** Camera push-in toward a big moment (goal, save, post, perfect strike), decays to 0. */
+  private punch = 0;
+  private readonly punchFocus = new THREE.Vector2(0, 0);
   private leftGlowPulse = 0;
   private rightGlowPulse = 0;
   private appliedTheme: StadiumTheme = 'grass_jungle';
@@ -203,8 +206,19 @@ export class SceneRenderer {
     this.shakeIntensity = Math.max(this.shakeIntensity, 0.85);
   }
 
+  private punchIn(amount: number, x: number, z: number): void {
+    if (amount < this.punch) return;
+    this.punch = amount;
+    this.punchFocus.set(x, z);
+  }
+
   public handleEvents(events: readonly MatchEvent[]): void {
     for (const ev of events) {
+      if (ev.type === 'goal') this.punchIn(1, ev.pos.x, ev.pos.z);
+      else if (ev.type === 'keeper_save') this.punchIn(0.75, ev.pos.x, ev.pos.z);
+      else if (ev.type === 'post_hit' && (ev.intensity ?? 0) > 0.35) this.punchIn(0.5, ev.pos.x, ev.pos.z);
+      else if (ev.type === 'shot' && ev.perfect) this.punchIn(0.35, ev.pos.x, ev.pos.z);
+
       if (ev.type === 'goal') {
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.55);
         if (ev.pos.x < 0) this.leftGlowPulse = 1.0;
@@ -505,11 +519,22 @@ export class SceneRenderer {
       state.extraBalls.length > 0 ? 0 : Math.min(1, Math.abs(focusX) / 11);
     const goalZoom = state.phase === 'goal_scored' ? -2.2 : -nearGoalFactor * 0.9;
 
-    const desiredTargetX = focusX * panWeightX;
-    const desiredTargetZ = focusZ * panWeightZ;
-    const desiredCamX = focusX * camWeightX;
-    const desiredCamY = 13.8 + goalZoom * 0.65 + multiZoomY;
-    const desiredCamZ = 14.8 + focusZ * 0.25 + goalZoom * 0.75 + multiZoomZ;
+    let desiredTargetX = focusX * panWeightX;
+    let desiredTargetZ = focusZ * panWeightZ;
+    let desiredCamX = focusX * camWeightX;
+    let desiredCamY = 13.8 + goalZoom * 0.65 + multiZoomY;
+    let desiredCamZ = 14.8 + focusZ * 0.25 + goalZoom * 0.75 + multiZoomZ;
+
+    // Big-moment push-in: lean toward the action and drop the camera closer.
+    if (this.punch > 0.001) {
+      const p = this.punch * this.punch * (3 - 2 * this.punch);
+      desiredTargetX += (this.punchFocus.x * 0.85 - desiredTargetX) * p * 0.55;
+      desiredTargetZ += (this.punchFocus.y * 0.6 - desiredTargetZ) * p * 0.45;
+      desiredCamX += (this.punchFocus.x * 0.7 - desiredCamX) * p * 0.4;
+      desiredCamY -= p * 2.6;
+      desiredCamZ -= p * 3.0;
+      this.punch = Math.max(0, this.punch - dt * 0.85);
+    }
 
     const smooth = 1 - Math.exp(-4.8 * dt);
     this.camTarget.x += (desiredTargetX - this.camTarget.x) * smooth;

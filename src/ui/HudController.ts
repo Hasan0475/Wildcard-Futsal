@@ -1,5 +1,6 @@
 import {
   DEFAULT_TUNING,
+  isPerfectRelease,
   isTwoHalfFormat,
   isWildcardFormat,
   MATCH,
@@ -123,6 +124,10 @@ export class HudController {
   private lastWildcardSig = '';
   private lastThemeLabel = '';
   private toastTimerId: number | null = null;
+  private calloutEl: HTMLElement | null = null;
+  private calloutTextEl: HTMLElement | null = null;
+  private calloutTimerId: number | null = null;
+  private calloutPriority = 0;
 
   constructor(root: HTMLElement, callbacks: HudCallbacks) {
     this.callbacks = callbacks;
@@ -164,6 +169,8 @@ export class HudController {
         <button class="hud-btn" id="btn-pause" type="button">Pause</button>
       </div>
 
+      <div class="callout" id="callout"><span id="callout-text"></span></div>
+
       <div class="center-banner" id="center-banner">
         <div class="banner-title neutral" id="banner-title">KICKOFF</div>
         <div class="banner-sub" id="banner-sub">BLUE BALL</div>
@@ -178,7 +185,7 @@ export class HudController {
           </div>
           <div class="meter-row">
             <span class="meter-label">POWER</span>
-            <div class="meter-track"><div class="meter-fill power" id="p1-power"></div></div>
+            <div class="meter-track"><div class="perfect-zone"></div><div class="meter-fill power" id="p1-power"></div></div>
           </div>
         </div>
 
@@ -190,7 +197,7 @@ export class HudController {
           </div>
           <div class="meter-row">
             <span class="meter-label">POWER</span>
-            <div class="meter-track"><div class="meter-fill power" id="p2-power"></div></div>
+            <div class="meter-track"><div class="perfect-zone"></div><div class="meter-fill power" id="p2-power"></div></div>
           </div>
         </div>
       </div>
@@ -344,6 +351,8 @@ export class HudController {
     this.p2StaminaEl = root.querySelector('#p2-stamina')!;
     this.p1PowerEl = root.querySelector('#p1-power')!;
     this.p2PowerEl = root.querySelector('#p2-power')!;
+    this.calloutEl = root.querySelector('#callout');
+    this.calloutTextEl = root.querySelector('#callout-text');
     this.bannerEl = root.querySelector('#center-banner')!;
     this.bannerTitleEl = root.querySelector('#banner-title')!;
     this.bannerSubEl = root.querySelector('#banner-sub')!;
@@ -395,8 +404,40 @@ export class HudController {
     }, durationMs);
   }
 
+  /** Short punchy pop-up for big moments. Higher priority replaces a showing callout. */
+  public showCallout(text: string, tone: 'blue' | 'red' | 'gold' | 'cyan', priority = 1, durationMs = 1100): void {
+    if (!this.calloutEl || !this.calloutTextEl) return;
+    if (this.calloutTimerId !== null && priority < this.calloutPriority) return;
+    this.calloutPriority = priority;
+    this.calloutTextEl.textContent = text;
+    this.calloutEl.className = `callout ${tone}`;
+    // Restart the pop animation.
+    void this.calloutEl.offsetWidth;
+    this.calloutEl.classList.add('visible');
+    if (this.calloutTimerId !== null) clearTimeout(this.calloutTimerId);
+    this.calloutTimerId = window.setTimeout(() => {
+      this.calloutEl?.classList.remove('visible');
+      this.calloutTimerId = null;
+      this.calloutPriority = 0;
+    }, durationMs);
+  }
+
   public handleEvents(events: readonly MatchEvent[], state: MatchState): void {
     for (const ev of events) {
+      if (ev.type === 'keeper_save') {
+        this.showCallout((ev.intensity ?? 0) > 0.75 ? 'WORLD-CLASS SAVE!' : 'GREAT SAVE!', ev.team ?? 'gold', 3);
+      } else if (ev.type === 'post_hit' && (ev.intensity ?? 0) > 0.35 && state.phase !== 'goal_scored') {
+        this.showCallout('OFF THE POST!', 'gold', 2);
+      } else if (ev.type === 'shot' && ev.perfect) {
+        this.showCallout('PERFECT STRIKE!', 'cyan', 2, 900);
+      } else if (ev.type === 'tackle_foul') {
+        this.showCallout('FOUL!', 'gold', 1, 800);
+      } else if (ev.type === 'goal') {
+        if (this.calloutTimerId !== null) clearTimeout(this.calloutTimerId);
+        this.calloutTimerId = null;
+        this.calloutPriority = 0;
+        this.calloutEl?.classList.remove('visible');
+      }
       if (ev.type === 'wildcard_spawn') {
         const isWeather = ev.cardKind === 'weather';
         this.showEventToast(
@@ -562,6 +603,7 @@ export class HudController {
       }
       this.p1StaminaEl.style.width = `${Math.round(p1.stamina * 100)}%`;
       this.p1PowerEl.style.width = `${Math.round(p1.chargeRatio * 100)}%`;
+      this.p1PowerEl.classList.toggle('perfect', p1.chargeType === 'shot' && isPerfectRelease(p1.chargeRatio));
     } else {
       this.p1CardEl.classList.add('hidden');
     }
@@ -575,6 +617,7 @@ export class HudController {
       }
       this.p2StaminaEl.style.width = `${Math.round(p2.stamina * 100)}%`;
       this.p2PowerEl.style.width = `${Math.round(p2.chargeRatio * 100)}%`;
+      this.p2PowerEl.classList.toggle('perfect', p2.chargeType === 'shot' && isPerfectRelease(p2.chargeRatio));
     } else {
       this.p2CardEl.classList.add('hidden');
     }

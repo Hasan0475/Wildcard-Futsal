@@ -346,6 +346,9 @@ export class SoundEngine {
         case 'extra_ball_spawn':
           this.playWildcardChime();
           break;
+        case 'tackle_foul':
+          this.playWhistle(0.16);
+          break;
         case 'keeper_save':
           this.playKick(Math.max(0.6, intensity), 130, 55);
           this.playWallHit(intensity * 0.8);

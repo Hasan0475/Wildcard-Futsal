@@ -284,8 +284,27 @@ function grantPossession(state: MatchState, winner: PlayerState, ball: BallState
   }
 }
 
-/** Resolve an in-progress lunge against any live ball or an un-immune carrier. */
-export function resolveTackleContacts(state: MatchState): void {
+/** Carrier facing vs. direction to the tackler: >0 in front, <0 behind. */
+export function tackleApproachDot(carrier: PlayerState, tackler: PlayerState): number {
+  const dx = tackler.pos.x - carrier.pos.x;
+  const dz = tackler.pos.z - carrier.pos.z;
+  const d = Math.hypot(dx, dz);
+  if (d < 1e-6) return 1;
+  return (dx * Math.cos(carrier.facing) + dz * Math.sin(carrier.facing)) / d;
+}
+
+export const TACKLE_FRONT_DOT = 0.3;
+export const TACKLE_BEHIND_DOT = -0.35;
+export const TACKLE_FOUL_STUMBLE = 0.6;
+export const TACKLE_POKE_SPEED = 5.2;
+
+/**
+ * Resolve an in-progress lunge against any live ball or an un-immune carrier.
+ * Against a carrier the approach angle matters: from the front the ball is won
+ * cleanly, from the side it is poked loose, and from behind it is a foul — the
+ * tackler stumbles and the carrier keeps the ball.
+ */
+export function resolveTackleContacts(state: MatchState, locks?: PlayerLocks): void {
   for (const tackler of state.players) {
     if (tackler.action !== 'tackling') continue;
     const reach = PLAYER.TACKLE_REACH;
@@ -323,6 +342,48 @@ export function resolveTackleContacts(state: MatchState): void {
     if (!wonBall) continue;
 
     if (victim) {
+      const dot = tackleApproachDot(victim, tackler);
+      if (dot < TACKLE_BEHIND_DOT) {
+        // Foul from behind: tackler goes down, carrier rides it and keeps the ball.
+        tackler.action = 'stunned';
+        tackler.recoveryTimer = TACKLE_FOUL_STUMBLE;
+        tackler.tackleTimer = 0;
+        tackler.tackleCooldown = state.tuning.tackleCooldown;
+        tackler.vel.x *= 0.2;
+        tackler.vel.z *= 0.2;
+        victim.stealImmunityTimer = Math.max(victim.stealImmunityTimer, state.tuning.stealImmunityDuration * 0.6);
+        emit(state, 'tackle_foul', victim.pos, { team: tackler.team, playerId: tackler.id, intensity: 0.6 });
+        continue;
+      }
+      if (dot < TACKLE_FRONT_DOT) {
+        // Side challenge: the ball is poked loose into a 50/50 scramble.
+        const dirX = Math.cos(tackler.facing);
+        const dirZ = Math.sin(tackler.facing);
+        wonBall.ownerId = null;
+        wonBall.vel.x = dirX * TACKLE_POKE_SPEED + victim.vel.x * 0.4;
+        wonBall.vel.z = dirZ * TACKLE_POKE_SPEED + victim.vel.z * 0.4;
+        wonBall.vel.y = 0.8;
+        wonBall.lastTouchPlayerId = tackler.id;
+        wonBall.lastTouchTeam = tackler.team;
+        syncBallSpeed(wonBall);
+        victim.hasBall = listBalls(state).some((b) => b.ownerId === victim.id);
+        victim.chargeType = 'none';
+        victim.chargeRatio = 0;
+        if (locks) {
+          locks.pickupLock[victim.id] = 0.3;
+          locks.pickupLock[tackler.id] = 0.12;
+          locks.chargeElapsed[victim.id] = 0;
+        }
+        tackler.action = 'recovering';
+        tackler.recoveryTimer = state.tuning.tackleRecovery * 0.5;
+        tackler.tackleTimer = 0;
+        tackler.tackleCooldown = state.tuning.tackleCooldown;
+        tackler.vel.x *= 0.4;
+        tackler.vel.z *= 0.4;
+        emit(state, 'tackle_win', wonBall.pos, { team: tackler.team, playerId: tackler.id, intensity: 0.45 });
+        continue;
+      }
+
       victim.hasBall = false;
       victim.action = 'stunned';
       victim.recoveryTimer = TACKLE_STUN_DURATION;
@@ -393,6 +454,16 @@ export function canPickup(state: MatchState, player: PlayerState, locks: PlayerL
   return true;
 }
 
+/**
+ * Control radius for a loose ball. The kicking team's players keep the full
+ * radius (so passes are received cleanly) while opponents need to be closer to
+ * cut out a firmly struck ball — a crisp pass beats a lazy defender.
+ */
+export function interceptRadius(player: PlayerState, ball: BallState, flatSpeed: number): number {
+  if (!ball.lastTouchTeam || player.team === ball.lastTouchTeam) return PLAYER.POSSESSION_RADIUS;
+  return PLAYER.POSSESSION_RADIUS * clamp(1.15 - flatSpeed / 22, 0.5, 1);
+}
+
 export function tryPickup(state: MatchState, locks: PlayerLocks): PlayerState | null {
   if (state.phase !== 'playing' && state.phase !== 'overtime') return null;
   const held = new Set<PlayerId>();
@@ -408,10 +479,12 @@ export function tryPickup(state: MatchState, locks: PlayerLocks): PlayerState | 
     if (ball.pos.y >= 1.15) continue;
     let best: PlayerState | null = null;
     let bestD: number = PLAYER.POSSESSION_RADIUS;
+    const flatSpeed = Math.hypot(ball.vel.x, ball.vel.z);
     for (const p of state.players) {
       if (held.has(p.id)) continue;
       if (!canPickup(state, p, locks)) continue;
       const d = Math.hypot(p.pos.x - ball.pos.x, p.pos.z - ball.pos.z);
+      if (d >= interceptRadius(p, ball, flatSpeed)) continue;
       if (d < bestD - 1e-5 || (best && Math.abs(d - bestD) <= 1e-5 && p.id < best.id)) {
         best = p;
         bestD = d;

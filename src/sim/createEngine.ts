@@ -511,7 +511,7 @@ export function createSimulationEngine(initialConfig?: Partial<MatchConfig>): Si
       separateFromKeepers(state);
       resolveIceCrackCollisions(state);
       if (allowStrikes) {
-        resolveTackleContacts(state);
+        resolveTackleContacts(state, locks);
         finishMissedTackles(state);
       }
       if (state.keepers.length > 0) updateKeepers(state, keeperRt, rng, hdt, allowStrikes);

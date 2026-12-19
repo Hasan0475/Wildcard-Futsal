@@ -43,7 +43,7 @@ export const PLAYER = {
   RADIUS: 0.42,
   HEIGHT: 1.65,
   POSSESSION_RADIUS: 0.92,
-  TACKLE_REACH: 1.18,
+  TACKLE_REACH: 1.0,
   TACKLE_ARC_COS: 0.25,
 } as const;
 
@@ -248,11 +248,11 @@ export const DEFAULT_TUNING: TuningParams = {
   groundRestitution: 0.56,
   turfFriction: 1.85,
   airDrag: 0.22,
-  tackleSpeed: 10.4,
-  tackleDuration: 0.24,
-  tackleCooldown: 0.65,
-  tackleRecovery: 0.26,
-  stealImmunityDuration: 0.35,
+  tackleSpeed: 9.6,
+  tackleDuration: 0.22,
+  tackleCooldown: 1.0,
+  tackleRecovery: 0.5,
+  stealImmunityDuration: 0.8,
   passAssistWeight: 0.55,
   shotAssistWeight: 0.35,
 };

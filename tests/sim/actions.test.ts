@@ -3,6 +3,7 @@ import { BALL, PITCH, PLAYER } from '../../src/sim/constants.ts';
 import { createSimulationEngine } from '../../src/sim/createEngine.ts';
 import { assignRoles } from '../../src/sim/ai/tactics.ts';
 import { getDifficultyProfile } from '../../src/sim/ai/tactics.ts';
+import { interceptRadius } from '../../src/sim/physics/actions.ts';
 import { DT, input, LASER, slotInput, stepN, until, waitUntilPlaying } from './helpers.ts';
 
 describe('possession, passing, shooting, tackling', () => {
@@ -179,6 +180,56 @@ describe('possession, passing, shooting, tackling', () => {
     expect(immune.events.some((e) => e.type === 'tackle_win')).toBe(false);
     expect(immune.ball.ownerId).toBe('red-0');
     expect(immune.players.find((p) => p.id === 'red-0')?.stealImmunityTimer).toBeGreaterThan(0.5);
+  });
+
+  it('pokes the ball loose from the side and fouls from behind', () => {
+    const setUp = (tx: number, tz: number, facing: number) => {
+      const engine = createSimulationEngine({ seed: 15, mode: '2p_vs', difficulty: 'easy', keepers: false });
+      engine.updateTuning({ playerBaseSpeed: 0, playerSprintSpeed: 0 });
+      waitUntilPlaying(engine);
+      const state = engine.getState();
+      const [blue, blueMate, red, redMate] = state.players;
+      if (!blue || !blueMate || !red || !redMate) throw new Error('roster');
+      Object.assign(blue.pos, { x: 0, z: 0 });
+      Object.assign(blue.vel, { x: 0, z: 0 });
+      blue.action = 'idle';
+      blue.facing = 0;
+      blue.hasBall = true;
+      blue.stealImmunityTimer = 0;
+      Object.assign(blueMate.pos, { x: -8, z: -5 });
+      Object.assign(redMate.pos, { x: 8, z: 5 });
+      Object.assign(red.pos, { x: tx, z: tz });
+      Object.assign(red.vel, { x: 0, z: 0 });
+      red.action = 'idle';
+      red.tackleCooldown = 0;
+      red.facing = facing;
+      state.ball.ownerId = 'blue-0';
+      Object.assign(state.ball.pos, { x: 0.25, y: BALL.RADIUS, z: 0 });
+      Object.assign(state.ball.vel, { x: 0, y: 0, z: 0 });
+      return engine;
+    };
+
+    const side = setUp(0, 0.75, -Math.PI / 2);
+    const poked = side.step(slotInput(1, { shootPressed: true, moveZ: -1 }), DT);
+    expect(poked.events.some((e) => e.type === 'tackle_win' && e.playerId === 'red-0')).toBe(true);
+    expect(poked.ball.ownerId).toBeNull();
+    expect(Math.hypot(poked.ball.vel.x, poked.ball.vel.z)).toBeGreaterThan(2);
+    expect(poked.players.find((p) => p.id === 'blue-0')?.action).not.toBe('stunned');
+
+    const behind = setUp(-0.75, 0, 0);
+    const fouled = behind.step(slotInput(1, { shootPressed: true, moveX: 1 }), DT);
+    expect(fouled.events.some((e) => e.type === 'tackle_foul' && e.playerId === 'red-0')).toBe(true);
+    expect(fouled.ball.ownerId).toBe('blue-0');
+    expect(fouled.players.find((p) => p.id === 'red-0')?.action).toBe('stunned');
+  });
+
+  it('lets a firm pass slip past an opponent who would grab a slow one', () => {
+    const player = { team: 'red' } as Parameters<typeof interceptRadius>[0];
+    const ball = { lastTouchTeam: 'blue' } as Parameters<typeof interceptRadius>[1];
+    const mate = { team: 'blue' } as Parameters<typeof interceptRadius>[0];
+    expect(interceptRadius(player, ball, 2)).toBeCloseTo(PLAYER.POSSESSION_RADIUS, 5);
+    expect(interceptRadius(player, ball, 17)).toBeLessThan(PLAYER.POSSESSION_RADIUS * 0.6);
+    expect(interceptRadius(mate, ball, 17)).toBeCloseTo(PLAYER.POSSESSION_RADIUS, 5);
   });
 
   it('splits attack into carrier/support and defense into chaser/defender', () => {

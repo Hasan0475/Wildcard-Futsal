@@ -2,6 +2,7 @@ import { createEmptyInput, PITCH, teamAttackSign } from '../constants.ts';
 import type { BallState, Difficulty, HumanInput, MatchState, PlayerState, TeamId, Vec2, WildcardPickup } from '../types.ts';
 import type { Rng } from '../physics/math.ts';
 import { clamp, safeNorm } from '../physics/math.ts';
+import { TACKLE_FRONT_DOT, tackleApproachDot } from '../physics/actions.ts';
 
 export interface DiffProfile {
   speed: number;
@@ -12,6 +13,10 @@ export interface DiffProfile {
   shootRange: number;
   passBias: number;
   decisionJitter: number;
+  /** Chance to hold position instead of lunging at a carrier from a bad angle. */
+  tacklePatience: number;
+  /** Seconds spent containing a carrier before committing to a front tackle. */
+  jockeyDelay: number;
 }
 
 const PROFILES: Record<Difficulty, DiffProfile> = {
@@ -24,6 +29,8 @@ const PROFILES: Record<Difficulty, DiffProfile> = {
     shootRange: 6.4,
     passBias: 0.34,
     decisionJitter: 0.55,
+    tacklePatience: 0.35,
+    jockeyDelay: 0.15,
   },
   medium: {
     speed: 0.9,
@@ -34,6 +41,8 @@ const PROFILES: Record<Difficulty, DiffProfile> = {
     shootRange: 8.1,
     passBias: 0.52,
     decisionJitter: 0.28,
+    tacklePatience: 0.7,
+    jockeyDelay: 0.45,
   },
   hard: {
     speed: 1,
@@ -44,6 +53,8 @@ const PROFILES: Record<Difficulty, DiffProfile> = {
     shootRange: 9.6,
     passBias: 0.64,
     decisionJitter: 0.1,
+    tacklePatience: 0.9,
+    jockeyDelay: 0.6,
   },
 };
 
@@ -62,6 +73,8 @@ export interface AiMemory {
   sentPress: boolean;
   aimX: number;
   aimZ: number;
+  /** Seconds this defender has been closely containing the carrier. */
+  jockeyTime: number;
 }
 
 export function freshAiMemory(player: PlayerState): AiMemory {
@@ -76,6 +89,7 @@ export function freshAiMemory(player: PlayerState): AiMemory {
     sentPress: false,
     aimX: 0,
     aimZ: 0,
+    jockeyTime: 0,
   };
 }
 
@@ -223,6 +237,17 @@ function chaserTarget(player: PlayerState, state: MatchState): Vec2 {
       z: clamp(ball.pos.z * 0.5, -5.6, 5.6),
     };
   }
+  const owner = ball.ownerId ? state.players.find((p) => p.id === ball.ownerId) : undefined;
+  if (owner && owner.team !== player.team) {
+    // Jockey goal-side of the carrier instead of running straight at the ball.
+    const ownX = ownGoalX(player.team, state);
+    const g = safeNorm(ownX - owner.pos.x, -owner.pos.z * 0.6, attackSign(owner.team, state), 0);
+    const gap = 1.05;
+    return {
+      x: clamp(owner.pos.x + g.x * gap + owner.vel.x * 0.18, -10.2, 10.2),
+      z: clamp(owner.pos.z + g.z * gap + owner.vel.z * 0.18, -5.6, 5.6),
+    };
+  }
   return {
     x: clamp(ball.pos.x + ball.vel.x * 0.16, -10.2, 10.2),
     z: clamp(ball.pos.z + ball.vel.z * 0.16, -5.6, 5.6),
@@ -319,6 +344,18 @@ export function decideAiInput(
     return input;
   }
 
+  // Track how long this defender has been containing an opposing carrier up close.
+  {
+    const ball = closestBall(player, state);
+    const owner = ball.ownerId ? state.players.find((p) => p.id === ball.ownerId) : undefined;
+    const close =
+      player.aiRole === 'chaser' &&
+      owner !== undefined &&
+      owner.team !== player.team &&
+      Math.hypot(owner.pos.x - player.pos.x, owner.pos.z - player.pos.z) < 1.9;
+    mem.jockeyTime = close ? mem.jockeyTime + dt : 0;
+  }
+
   mem.timer -= dt;
   const ready = mem.timer <= 0;
   if (ready) {
@@ -336,7 +373,14 @@ export function decideAiInput(
       const underPressure = opponents.some(
         (o) => Math.hypot(o.pos.x - player.pos.x, o.pos.z - player.pos.z) < 2.15,
       );
-      const wantPass = Boolean(mates) && (underPressure || blocked || rng.next() < profile.passBias * 0.55) && goalDist > 5.5;
+      // Never thread a pass straight into a defender; bank it off the wall from a wing instead.
+      const canBank = blocked && Math.abs(player.pos.z) > 2.4;
+      const laneOk = !blocked || canBank;
+      const wantPass =
+        Boolean(mates) &&
+        laneOk &&
+        (underPressure || canBank || rng.next() < profile.passBias * 0.55) &&
+        goalDist > 5.5;
       if (wantShot && rng.next() < 0.45 + profile.shotAccuracy * 0.5) {
         mem.pending = 'shot';
         mem.pendingHeld = 0;
@@ -402,8 +446,21 @@ export function decideAiInput(
       const faceDot = Math.cos(player.facing) * toBall.x + Math.sin(player.facing) * toBall.z;
       const owner = chaseBall.ownerId ? state.players.find((p) => p.id === chaseBall.ownerId) : undefined;
       const enemyBall = (!owner || owner.team !== player.team) && !chaseBall.keeperTeam;
+      // Against a carrier, only lunge from in front (a side or rear tackle risks a
+      // poke-loose or a foul); patient defenders wait for the angle.
+      let goodAngle = true;
+      if (owner && owner.team !== player.team) {
+        const front = tackleApproachDot(owner, player) > TACKLE_FRONT_DOT;
+        // Per-decision chance scaled by decision rate so patience means the same per second.
+        const rashChance = (1 - profile.tacklePatience) * profile.reaction * 1.5;
+        // Pounce while the carrier winds up a kick, otherwise contain them for a moment first.
+        const vulnerable = owner.chargeType !== 'none';
+        const settled = mem.jockeyTime >= profile.jockeyDelay;
+        goodAngle = (front && (vulnerable || settled)) || rng.next() < rashChance;
+      }
       if (
         enemyBall &&
+        goodAngle &&
         d < 1.32 * profile.tackleRange &&
         faceDot > 0.45 &&
         player.tackleCooldown <= 0 &&
@@ -474,4 +531,5 @@ export function resetAiMemory(mem: AiMemory, player: PlayerState): void {
   mem.sentPress = false;
   mem.aimX = 0;
   mem.aimZ = 0;
+  mem.jockeyTime = 0;
 }

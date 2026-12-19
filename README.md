@@ -60,6 +60,12 @@ Context-sensitive arcade futsal controls (works with **Keyboard** and standard *
 | **Pause** | Pause / Setup | Pause / Setup | `Esc` | `Esc` | `Start` |
 | **Tune Drawer** | Live physics sliders + test buttons | Live physics sliders + test buttons | `` ` `` | `` ` `` | — |
 
+### Gameplay tips
+- **Goalkeepers** guard both goals automatically. They catch soft shots and throw them out; press **Pass** while your keeper holds the ball to choose when it's thrown.
+- **Corner aiming:** while you charge a shot, push toward goal with a sideways lean to place it just inside that post. A straight stick aims central.
+- **Perfect release:** let go while the power bar is in the cyan zone (80–95%) for extra pace. Keepers find these much harder to save.
+- **Tackling:** lunge from in front of the carrier to win the ball cleanly. From the side you only poke it loose; from behind it's a foul and you stumble.
+
 ---
 
 ## Getting Started
@@ -78,7 +84,7 @@ Open `http://localhost:5173` in your browser.
 ```bash
 npm run dev        # Start local Vite dev server
 npm run typecheck  # Run strict TypeScript check (tsc --noEmit)
-npm test           # Run Vitest deterministic simulation test suite (38 tests)
+npm test           # Run Vitest deterministic simulation test suite (48 tests)
 npm run build      # Typecheck and build static production bundle into dist/
 npm run preview    # Preview the production build locally
 ```

@@ -135,6 +135,11 @@ export function assignRoles(state: MatchState): void {
       }
       continue;
     }
+    // Our keeper has the ball: everyone spreads out to offer a throw.
+    if (!owner && state.ball.keeperTeam === team) {
+      for (const m of members) m.aiRole = 'support';
+      continue;
+    }
     const sorted = members
       .map((p) => ({ p, d: distToBall(p, state) }))
       .sort((x, y) => x.d - y.d);
@@ -210,6 +215,14 @@ function defenderTarget(player: PlayerState, state: MatchState): Vec2 {
 
 function chaserTarget(player: PlayerState, state: MatchState): Vec2 {
   const ball = closestBall(player, state);
+  if (ball.keeperTeam && ball.keeperTeam !== player.team) {
+    // Opposing keeper holds it: drop off and screen the likely throw lane.
+    const goalSign = -teamAttackSign(ball.keeperTeam, state.sidesSwapped);
+    return {
+      x: clamp(goalSign * (PITCH.HALF_LENGTH - 4.4), -10.2, 10.2),
+      z: clamp(ball.pos.z * 0.5, -5.6, 5.6),
+    };
+  }
   return {
     x: clamp(ball.pos.x + ball.vel.x * 0.16, -10.2, 10.2),
     z: clamp(ball.pos.z + ball.vel.z * 0.16, -5.6, 5.6),
@@ -330,9 +343,20 @@ export function decideAiInput(
         mem.sentPress = false;
         mem.pendingTime = 0.12 + clamp(goalDist / 18, 0, 0.28);
         const noise = aimNoise(profile.shotAccuracy, rng);
-        const aim = safeNorm(goalX - player.pos.x + noise.x, 0 - player.pos.z + noise.z, sign, 0);
-        mem.aimX = profile.shotAccuracy > 0.85 ? 0 : aim.x;
-        mem.aimZ = profile.shotAccuracy > 0.85 ? 0 : aim.z;
+        // Pick the corner away from the keeper (or the open side of the goal).
+        const keeper = state.keepers.find((k) => k.team !== player.team);
+        const goalScale = goalX > 0 ? state.goalScale.right : state.goalScale.left;
+        const cornerZ = PITCH.GOAL_HALF_WIDTH * goalScale - 0.45;
+        const side = keeper
+          ? keeper.pos.z > player.pos.z * 0.15
+            ? -1
+            : 1
+          : rng.next() < 0.5
+            ? -1
+            : 1;
+        const aim = safeNorm(goalX - player.pos.x + noise.x, side * cornerZ - player.pos.z + noise.z, sign, 0);
+        mem.aimX = aim.x;
+        mem.aimZ = aim.z;
         mem.sprint = false;
       } else if (wantPass && mates) {
         mem.pending = 'pass';
@@ -377,7 +401,7 @@ export function decideAiInput(
       const toBall = safeNorm(chaseBall.pos.x - player.pos.x, chaseBall.pos.z - player.pos.z, Math.cos(player.facing), Math.sin(player.facing));
       const faceDot = Math.cos(player.facing) * toBall.x + Math.sin(player.facing) * toBall.z;
       const owner = chaseBall.ownerId ? state.players.find((p) => p.id === chaseBall.ownerId) : undefined;
-      const enemyBall = !owner || owner.team !== player.team;
+      const enemyBall = (!owner || owner.team !== player.team) && !chaseBall.keeperTeam;
       if (
         enemyBall &&
         d < 1.32 * profile.tackleRange &&

@@ -346,6 +346,16 @@ export class SoundEngine {
         case 'extra_ball_spawn':
           this.playWildcardChime();
           break;
+        case 'keeper_save':
+          this.playKick(Math.max(0.6, intensity), 130, 55);
+          this.playWallHit(intensity * 0.8);
+          break;
+        case 'keeper_catch':
+          this.playKick(0.5, 300, 140);
+          break;
+        case 'keeper_throw':
+          this.playKick(0.35, 210, 90);
+          break;
       }
     }
   }

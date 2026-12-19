@@ -143,6 +143,24 @@ export interface MatchConfig {
   theme?: StadiumTheme;
   seed?: number;
   tuning?: Partial<TuningParams>;
+  /** Auto goalkeepers guard both goals (default true). */
+  keepers?: boolean;
+}
+
+export type KeeperAction = 'set' | 'diving' | 'holding' | 'recovering';
+
+/** Non-controllable auto goalkeeper confined to its own penalty box. */
+export interface KeeperState {
+  team: TeamId;
+  pos: Vec3;
+  vel: Vec3;
+  facing: number;
+  action: KeeperAction;
+  /** Seconds left in the current dive / hold / recovery. */
+  actionTimer: number;
+  /** -1 or +1 lateral (Z) direction of the current dive. */
+  diveDirZ: number;
+  stridePhase: number;
 }
 
 export interface WildcardPickup {
@@ -250,6 +268,10 @@ export interface BallState {
   homingTeam?: TeamId | null;
   /** True when launched with Thunder Strike (mega_kick). */
   megaPower?: boolean;
+  /** Team whose goalkeeper is currently holding this ball. */
+  keeperTeam?: TeamId | null;
+  /** True while a perfectly-timed release is in flight (harder to save). */
+  perfectStrike?: boolean;
 }
 
 export type MatchEventType =
@@ -276,7 +298,11 @@ export type MatchEventType =
   | 'lava_burn'
   | 'ball_splash'
   | 'ball_burn'
-  | 'extra_ball_spawn';
+  | 'extra_ball_spawn'
+  | 'keeper_save'
+  | 'keeper_catch'
+  | 'keeper_throw'
+  | 'tackle_foul';
 
 export interface MatchEvent {
   type: MatchEventType;
@@ -291,6 +317,8 @@ export interface MatchEvent {
   pointsAwarded?: number;
   /** Normalized 0..1 intensity for audio gain & camera feedback. */
   intensity?: number;
+  /** Shot released inside the perfect-timing window. */
+  perfect?: boolean;
 }
 
 export interface MatchState {
@@ -320,6 +348,8 @@ export interface MatchState {
   ball: BallState;
   /** Additional live soccer balls spawned by the extra_ball wildcard. */
   extraBalls: BallState[];
+  /** One auto goalkeeper per team (empty when keepers are disabled). */
+  keepers: KeeperState[];
   /** Live goal-width multipliers (left = -X goal, right = +X goal). */
   goalScale: GoalScaleState;
   activeHumanPlayers: Partial<Record<HumanSlot, PlayerId>>;

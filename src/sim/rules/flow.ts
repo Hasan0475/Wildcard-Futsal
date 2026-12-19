@@ -9,6 +9,7 @@ import {
 } from '../constants.ts';
 import type { BallState, HumanSlot, MatchConfig, MatchState, PlayerId, TeamId, TuningParams } from '../types.ts';
 import { syncBallSpeed } from '../physics/ball.ts';
+import { resetKeepers } from './keeper.ts';
 
 export function initialClock(format: MatchConfig['format']): number {
   return halfDurationForFormat(format);
@@ -118,6 +119,7 @@ export function placeKickoff(state: MatchState, team: TeamId): void {
   syncBallSpeed(ball);
   state.ball = ball;
   state.extraBalls = [];
+  if (state.keepers) resetKeepers(state);
   state.events.push({
     type: 'kickoff',
     time: state.simTime,

@@ -12,6 +12,7 @@ describe('wildcard mode & stadium themes', () => {
       difficulty: 'easy',
       format: 'wildcard',
       seed: 42,
+      keepers: false,
     });
     const init = engine.getState();
     expect(init.half).toBe(1);
@@ -283,6 +284,7 @@ describe('wildcard mode & stadium themes', () => {
       difficulty: 'easy',
       format: 'wildcard',
       seed: 64,
+      keepers: false,
     });
     const live = waitUntilPlaying(engine);
     engine.triggerWildcardSpawn?.('extra_ball');
@@ -394,6 +396,7 @@ describe('wildcard mode & stadium themes', () => {
       difficulty: 'easy',
       format: 'wildcard',
       seed: 77,
+      keepers: false,
     });
     const live = waitUntilPlaying(engine);
     engine.triggerWildcardSpawn?.('double_points');

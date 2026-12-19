@@ -50,6 +50,15 @@ import {
 } from './rules/flow.ts';
 import { resolveIceCrackCollisions } from './rules/weather.ts';
 import {
+  createKeeperRuntime,
+  createKeepers,
+  keeperHeldBall,
+  resetKeeperRuntime,
+  separateFromKeepers,
+  updateKeepers,
+  type KeeperRuntime,
+} from './rules/keeper.ts';
+import {
   createWildcardCounters,
   pickRandomTheme,
   playerHasInfiniteStamina,
@@ -155,7 +164,8 @@ function mergeSetup(
     ...(prev?.tuning ?? {}),
     ...(partial?.tuning ?? {}),
   };
-  const config: MatchConfig = { mode, difficulty, format, theme, seed, tuning };
+  const keepers = partial?.keepers ?? prev?.keepers ?? true;
+  const config: MatchConfig = { mode, difficulty, format, theme, seed, tuning, keepers };
   return { config, tuning, seed };
 }
 
@@ -173,6 +183,7 @@ export function createSimulationEngine(initialConfig?: Partial<MatchConfig>): Si
   let opened = false;
   let wildcardCounters: WildcardCounters = createWildcardCounters();
   const corner: CornerMemory = { timer: 0 };
+  const keeperRt: KeeperRuntime = createKeeperRuntime();
   const aiMem = new Map<PlayerId, AiMemory>();
   let state = createState();
 
@@ -210,6 +221,7 @@ export function createSimulationEngine(initialConfig?: Partial<MatchConfig>): Si
         megaPower: false,
       },
       extraBalls: [],
+      keepers: config.keepers === false ? [] : createKeepers(),
       goalScale: { left: 1, right: 1 },
       activeHumanPlayers: {},
       passTargetIds: {},
@@ -237,6 +249,7 @@ export function createSimulationEngine(initialConfig?: Partial<MatchConfig>): Si
     livePass = null;
     wildcardCounters = createWildcardCounters();
     corner.timer = 0;
+    resetKeeperRuntime(keeperRt);
     opened = false;
   }
 
@@ -440,6 +453,19 @@ export function createSimulationEngine(initialConfig?: Partial<MatchConfig>): Si
         }
       }
 
+      // A human pressing pass while their keeper holds the ball calls for the throw.
+      if (allowStrikes && state.keepers.length > 0) {
+        for (let i = 0; i < state.players.length; i += 1) {
+          const player = state.players[i];
+          const input = frameInputs[i];
+          if (!player || !input || player.controlledBy === 'ai' || !input.passPressed) continue;
+          if (!keeperHeldBall(state, player.team)) continue;
+          keeperRt.throwRequest[player.team] = player.id;
+          input.passPressed = false;
+          input.passHeld = false;
+        }
+      }
+
       for (let i = 0; i < state.players.length; i += 1) {
         const player = state.players[i];
         const input = frameInputs[i];
@@ -482,16 +508,19 @@ export function createSimulationEngine(initialConfig?: Partial<MatchConfig>): Si
         );
       }
       separatePlayers(state.players);
+      separateFromKeepers(state);
       resolveIceCrackCollisions(state);
       if (allowStrikes) {
         resolveTackleContacts(state);
         finishMissedTackles(state);
       }
+      if (state.keepers.length > 0) updateKeepers(state, keeperRt, rng, hdt, allowStrikes);
 
       const hooks = { events: state.events, time: state.simTime };
       let scored: TeamId | null = null;
       let scoringBall: BallState | null = null;
       const simulateOwnedOrFree = (ball: BallState): TeamId | null => {
+        if (ball.keeperTeam) return null;
         if (ball.ownerId) {
           const carrier = state.players.find((p) => p.id === ball.ownerId);
           if (carrier && (carrier.action === 'stunned' || carrier.action === 'recovering')) {

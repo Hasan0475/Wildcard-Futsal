@@ -101,6 +101,7 @@ export function createStubEngine(initialConfig?: Partial<MatchConfig>): Simulati
         megaPower: false,
       },
       extraBalls: [],
+      keepers: [],
       goalScale: { left: 1, right: 1 },
       activeHumanPlayers,
       passTargetIds: { 0: 'blue-1' },

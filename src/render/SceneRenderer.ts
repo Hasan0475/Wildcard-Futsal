@@ -6,6 +6,7 @@ import type {
   MatchState,
   PlayerId,
   StadiumTheme,
+  TeamId,
 } from '../sim/types.ts';
 import { BallVisual } from './BallMesh.ts';
 import { buildPitchVisuals, type PitchVisuals } from './PitchBuilder.ts';
@@ -48,6 +49,7 @@ export class SceneRenderer {
   private readonly wildcardVisual: WildcardVisual;
   private readonly weatherVisuals: WeatherVisuals;
   private readonly playerVisuals = new Map<PlayerId, PlayerVisual>();
+  private readonly keeperVisuals = new Map<TeamId, PlayerVisual>();
 
   private readonly camPos = new THREE.Vector3(0, 14.5, 15.2);
   private readonly camTarget = new THREE.Vector3(0, 0.3, 0);
@@ -154,6 +156,13 @@ export class SceneRenderer {
       this.scene.add(pv.root);
     }
 
+    for (const [idx, team] of (['blue', 'red'] as const).entries()) {
+      const kv = new PlayerVisual(team, 1, false, 911 + idx * 173, true);
+      kv.root.visible = false;
+      this.keeperVisuals.set(team, kv);
+      this.scene.add(kv.root);
+    }
+
     this.applyThemeImmediate('grass_jungle');
 
     this.onResizeBound = () => this.handleResize();
@@ -173,6 +182,10 @@ export class SceneRenderer {
     for (const pv of this.playerVisuals.values()) {
       idx += 1;
       pv.randomizeAppearance(matchSeed + idx * 7919);
+    }
+    for (const kv of this.keeperVisuals.values()) {
+      idx += 1;
+      kv.randomizeAppearance(matchSeed + idx * 7919);
     }
   }
 
@@ -203,6 +216,8 @@ export class SceneRenderer {
         );
       } else if (ev.type === 'shot' && (ev.intensity ?? 0) > 0.7) {
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.16);
+      } else if (ev.type === 'keeper_save') {
+        this.shakeIntensity = Math.max(this.shakeIntensity, 0.22 * (ev.intensity ?? 0.7));
       } else if (ev.type === 'shield_push') {
         this.shakeIntensity = Math.max(this.shakeIntensity, 0.34);
       } else if (ev.type === 'wildcard_pickup') {
@@ -352,6 +367,19 @@ export class SceneRenderer {
       if (!presentIds.has(id)) vis.root.visible = false;
     }
 
+    // Auto goalkeepers
+    for (const [team, kv] of this.keeperVisuals.entries()) {
+      const currK = (currState.keepers ?? []).find((k) => k.team === team);
+      if (!currK) {
+        kv.root.visible = false;
+        continue;
+      }
+      const prevK = (prevState.keepers ?? []).find((k) => k.team === team) ?? currK;
+      const jump = Math.hypot(currK.pos.x - prevK.pos.x, currK.pos.z - prevK.pos.z);
+      kv.root.visible = true;
+      kv.syncKeeper(prevK, currK, jump > 3 ? 1 : safeAlpha, currState.simTime);
+    }
+
     this.leftGlowPulse = Math.max(0, this.leftGlowPulse - frameDt * 0.9);
     this.rightGlowPulse = Math.max(0, this.rightGlowPulse - frameDt * 0.9);
     this.pitch.leftGoalGlow.opacity = 0.35 + this.leftGlowPulse * 0.65;
@@ -382,6 +410,9 @@ export class SceneRenderer {
     this.extraBallVisual.applyTheme(theme);
     for (const pv of this.playerVisuals.values()) {
       pv.applyTheme(theme);
+    }
+    for (const kv of this.keeperVisuals.values()) {
+      kv.applyTheme(theme);
     }
   }
 

@@ -7,6 +7,7 @@ describe('match rules', () => {
   it('scores for the attacking team and restarts with the conceded kickoff', () => {
     const engine = createSimulationEngine({
       seed: 11,
+      keepers: false,
       mode: '1p_ai',
       difficulty: 'easy',
       format: 'first_to_5',
@@ -38,6 +39,7 @@ describe('match rules', () => {
   it('goes to overtime on a timed draw and ends on the golden goal', () => {
     const engine = createSimulationEngine({
       seed: 19,
+      keepers: false,
       mode: '1p_ai',
       difficulty: 'easy',
       format: 'timed_2m',
@@ -68,6 +70,7 @@ describe('match rules', () => {
   it('ends first-to-5 after the fifth blue goal celebration', () => {
     const engine = createSimulationEngine({
       seed: 23,
+      keepers: false,
       mode: '2p_vs',
       difficulty: 'easy',
       format: 'first_to_5',

@@ -33,6 +33,11 @@ function cloneStateSnapshot(state: MatchState): MatchState {
       vel: { ...b.vel },
       spin: { ...b.spin },
     })),
+    keepers: (state.keepers ?? []).map((k) => ({
+      ...k,
+      pos: { ...k.pos },
+      vel: { ...k.vel },
+    })),
     goalScale: { ...state.goalScale },
     activeHumanPlayers: { ...state.activeHumanPlayers },
     passTargetIds: { ...state.passTargetIds },

@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import type { HumanSlot, PlayerState, StadiumTheme, TeamId } from '../sim/types.ts';
+import type { HumanSlot, KeeperState, PlayerState, StadiumTheme, TeamId } from '../sim/types.ts';
+
+/** Goalkeeper kits contrast with both outfield teams. */
+const KEEPER_KIT: Record<TeamId, { jersey: number; glove: number }> = {
+  blue: { jersey: 0xa3e635, glove: 0xf8fafc },
+  red: { jersey: 0xf59e0b, glove: 0xf8fafc },
+};
 
 export interface PlayerAuraFlags {
   invincible: boolean;
@@ -294,6 +300,8 @@ export class PlayerVisual {
   public readonly root = new THREE.Group();
   private readonly team: TeamId;
   private readonly isExtra: boolean;
+  private readonly isKeeper: boolean;
+  private readonly handMeshes: THREE.Mesh[] = [];
 
   private readonly bodyPivot = new THREE.Group();
   private readonly leftLegPivot = new THREE.Group();
@@ -337,9 +345,10 @@ export class PlayerVisual {
 
   private lastChargeBucket = -1;
 
-  constructor(team: TeamId, jerseyNumber: number, isExtra = false, initialSeed = 101) {
+  constructor(team: TeamId, jerseyNumber: number, isExtra = false, initialSeed = 101, isKeeper = false) {
     this.team = team;
     this.isExtra = isExtra;
+    this.isKeeper = isKeeper;
     const primaryHex = team === 'blue' ? 0x1f7aed : 0xe63946;
 
     // Pre-generate all 5 stadium outfit jersey textures for instant zero-hitch switching
@@ -539,8 +548,9 @@ export class PlayerVisual {
       );
       forearm.position.y = -0.3;
 
-      const hand = new THREE.Mesh(new THREE.SphereGeometry(0.062, 10, 8), this.skinMat);
+      const hand = new THREE.Mesh(new THREE.SphereGeometry(isKeeper ? 0.085 : 0.062, 10, 8), this.skinMat);
       hand.position.y = -0.44;
+      this.handMeshes.push(hand);
 
       pivot.add(sleeve, forearm, hand);
       this.bodyPivot.add(pivot);
@@ -601,9 +611,23 @@ export class PlayerVisual {
       this.extraBadge = null;
     }
 
+    if (isKeeper) {
+      const kit = KEEPER_KIT[team];
+      const gloveMat = new THREE.MeshStandardMaterial({ color: kit.glove, roughness: 0.55 });
+      for (const hand of this.handMeshes) hand.material = gloveMat;
+      this.activeRing.visible = false;
+      this.directionArrow.visible = false;
+      this.keeperBadge = createOverheadBadge('GK', '#f8fafc');
+      this.keeperBadge.position.y = 2.2;
+      this.keeperBadge.scale.multiplyScalar(0.7);
+      this.root.add(this.keeperBadge);
+    }
+
     this.randomizeAppearance(initialSeed);
     this.applyTheme('grass_jungle');
   }
+
+  private keeperBadge: THREE.Sprite | null = null;
 
   /** Randomizes gender silhouette, skin tone, hair color, and 3D hairstyle. */
   public randomizeAppearance(seed: number): void {
@@ -644,7 +668,14 @@ export class PlayerVisual {
   /** Switches player outfit (jersey pattern, collar/trim, shorts, sleeves, socks, boots) to match stadium theme. */
   public applyTheme(theme: StadiumTheme): void {
     const outfit = OUTFITS[theme];
-    this.torsoMat.map = this.jerseyTextures[theme];
+    if (this.isKeeper) {
+      const kit = KEEPER_KIT[this.team];
+      this.torsoMat.map = null;
+      this.torsoMat.color.setHex(kit.jersey);
+      this.jerseySolidMat.color.setHex(kit.jersey);
+    } else {
+      this.torsoMat.map = this.jerseyTextures[theme];
+    }
     this.torsoMat.needsUpdate = true;
 
     this.trimMat.color.setHex(outfit.trimHex);
@@ -800,5 +831,57 @@ export class PlayerVisual {
     } else {
       this.chargeArc.visible = false;
     }
+  }
+
+  /** Goalkeeper pose: ready stance, sideways dive, ball cradled when holding. */
+  public syncKeeper(prev: KeeperState, curr: KeeperState, alpha: number, simTime: number): void {
+    const x = prev.pos.x + (curr.pos.x - prev.pos.x) * alpha;
+    const z = prev.pos.z + (curr.pos.z - prev.pos.z) * alpha;
+    let diff = curr.facing - prev.facing;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    const facing = prev.facing + diff * alpha;
+    this.bodyPivot.rotation.y = -facing;
+
+    const speed = Math.hypot(curr.vel.x, curr.vel.z);
+    const stride = prev.stridePhase + (curr.stridePhase - prev.stridePhase) * alpha;
+    const legSwing = Math.sin(stride) * Math.min(0.5, speed * 0.1);
+    this.leftLegPivot.rotation.z = legSwing;
+    this.rightLegPivot.rotation.z = -legSwing;
+
+    if (curr.action === 'diving') {
+      // Lay out sideways along the goal line, arms stretched over the head.
+      this.root.position.set(x, 0, z);
+      this.bodyPivot.rotation.x = curr.diveDirZ * 1.15;
+      this.bodyPivot.rotation.z = 0;
+      this.bodyPivot.position.y = 0.32;
+      this.leftArmPivot.rotation.set(2.8, 0, 0.2);
+      this.rightArmPivot.rotation.set(-2.8, 0, 0.2);
+    } else if (curr.action === 'holding') {
+      this.root.position.set(x, 0, z);
+      this.bodyPivot.rotation.x = 0;
+      this.bodyPivot.rotation.z = -0.08;
+      this.bodyPivot.position.y = 0;
+      // Arms forward to cradle the ball against the chest.
+      this.leftArmPivot.rotation.set(-0.3, 0, 1.25);
+      this.rightArmPivot.rotation.set(0.3, 0, 1.25);
+    } else {
+      this.root.position.set(x, 0, z);
+      const crouch = curr.action === 'recovering' ? 0.12 : 0.06 + Math.sin(simTime * 5) * 0.01;
+      this.bodyPivot.rotation.x = 0;
+      this.bodyPivot.rotation.z = -0.12;
+      this.bodyPivot.position.y = -crouch;
+      // Ready stance: arms out wide and slightly forward.
+      this.leftArmPivot.rotation.set(0.7, 0, 0.35);
+      this.rightArmPivot.rotation.set(-0.7, 0, 0.35);
+    }
+    this.torsoMat.emissiveIntensity = 0;
+    this.auraRing.visible = false;
+    this.shieldSphere.visible = false;
+    this.chargeArc.visible = false;
+    this.passTargetRing.visible = false;
+    this.p1Badge.visible = false;
+    this.p2Badge.visible = false;
+    if (this.keeperBadge) this.keeperBadge.position.y = 2.15 + Math.sin(simTime * 4) * 0.04;
   }
 }

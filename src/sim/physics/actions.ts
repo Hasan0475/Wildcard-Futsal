@@ -272,6 +272,7 @@ function grantPossession(state: MatchState, winner: PlayerState, ball: BallState
   ball.ownerId = winner.id;
   ball.homingTeam = null;
   ball.megaPower = false;
+  ball.perfectStrike = false;
   ball.lastTouchPlayerId = winner.id;
   ball.lastTouchTeam = winner.team;
   ball.vel.x *= 0.25;
@@ -293,6 +294,7 @@ export function resolveTackleContacts(state: MatchState): void {
     let bestD = Infinity;
 
     for (const ball of listBalls(state)) {
+      if (ball.keeperTeam) continue;
       const owner = ball.ownerId ? state.players.find((p) => p.id === ball.ownerId) : undefined;
       let won = false;
       let nextVictim: PlayerState | undefined;
@@ -400,7 +402,7 @@ export function tryPickup(state: MatchState, locks: PlayerLocks): PlayerState | 
   let mainPicker: PlayerState | null = null;
   let anyPicker: PlayerState | null = null;
   for (const ball of listBalls(state)) {
-    if (ball.ownerId) continue;
+    if (ball.ownerId || ball.keeperTeam) continue;
     // Unmissable homing shots cannot be casually intercepted mid-flight
     if (ball.homingTeam) continue;
     if (ball.pos.y >= 1.15) continue;

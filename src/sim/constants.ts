@@ -106,6 +106,10 @@ export const MYSTIC = {
   CHANCE: 0.1,
   /** Match-clock seconds spent there before shifting back to a regular stadium. */
   DURATION: 90,
+  /** Every goal scored there counts double (stacks with Double Goals to 4). */
+  GOAL_MULT: 2,
+  /** Walk and sprint speed boost for every player there (stamina is unlimited too). */
+  SPEED_MULT: 1.22,
 } as const;
 
 export const ALL_STADIUM_THEMES: readonly BaseStadiumTheme[] = [

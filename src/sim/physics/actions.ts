@@ -1,4 +1,4 @@
-import { BALL, isPerfectRelease, MATCH, PITCH, PLAYER, SHOT, teamAttackSign, WILDCARD } from '../constants.ts';
+import { BALL, isPerfectRelease, MATCH, PITCH, PLAYER, SHOT, MYSTIC, teamAttackSign, WILDCARD } from '../constants.ts';
 import type {
   BallState,
   HumanInput,
@@ -536,7 +536,9 @@ export function tryPickup(state: MatchState, locks: PlayerLocks): PlayerState | 
 
 export function awardGoal(state: MatchState, scoringTeam: 'blue' | 'red', scoringBall?: BallState): void {
   const ball = scoringBall ?? state.ball;
-  const points = hasTeamEffect(state, scoringTeam, 'double_points') ? 2 : 1;
+  // Double Goals wildcard and the Mystic stadium each double the goal (stacking to 4).
+  let points = hasTeamEffect(state, scoringTeam, 'double_points') ? 2 : 1;
+  if (state.theme === 'mystic') points *= MYSTIC.GOAL_MULT;
   state.score[scoringTeam] += points;
   state.lastGoalPoints = points;
   state.lastScoringTeam = scoringTeam;

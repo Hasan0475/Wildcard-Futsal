@@ -151,7 +151,8 @@ export function playerWildcardSpeedMult(
   state: MatchState,
   player: PlayerState,
 ): number {
-  let mult = 1;
+  // The Mystic stadium makes everyone faster, walking and sprinting.
+  let mult = state.theme === 'mystic' ? MYSTIC.SPEED_MULT : 1;
   if (hasTeamEffect(state, player.team, 'turbo_speed')) {
     mult *= WILDCARD.TURBO_SPEED_MULT;
   }
@@ -167,6 +168,7 @@ export function playerHasInfiniteStamina(
   player: PlayerState,
 ): boolean {
   return (
+    state.theme === 'mystic' ||
     hasTeamEffect(state, player.team, 'turbo_speed') ||
     hasPlayerInvincibleShield(state, player.id)
   );

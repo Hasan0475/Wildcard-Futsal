@@ -468,7 +468,7 @@ export class HudController {
         this.showCallout('MYSTIC REALM!', 'rainbow', 4, 2600);
         this.showEventToast(
           'SECRET STADIUM UNLOCKED: MYSTIC REALM!',
-          'No weather here, only rainbow wildcards. 90 seconds of match clock!',
+          'Every goal counts double, everyone is faster with unlimited stamina. 90 seconds!',
           4200,
         );
       } else if (ev.type === 'theme_shift' && ev.theme) {
@@ -559,8 +559,14 @@ export class HudController {
     const red2x = state.activeWildcards.some(
       (e) => e.team === 'red' && e.ability === 'double_points',
     );
-    this.blueMultEl.classList.toggle('hidden', !blue2x);
-    this.redMultEl.classList.toggle('hidden', !red2x);
+    // The Mystic stadium doubles every goal on top of the Double Goals wildcard.
+    const mysticMult = state.theme === 'mystic' ? 2 : 1;
+    const blueMult = (blue2x ? 2 : 1) * mysticMult;
+    const redMult = (red2x ? 2 : 1) * mysticMult;
+    this.blueMultEl.textContent = `${blueMult}X`;
+    this.redMultEl.textContent = `${redMult}X`;
+    this.blueMultEl.classList.toggle('hidden', blueMult < 2);
+    this.redMultEl.classList.toggle('hidden', redMult < 2);
 
     // Active wildcard & weather buff pills
     const weatherSig = state.activeWeather
@@ -635,12 +641,12 @@ export class HudController {
     // Center Phase Banner
     if (state.phase === 'goal_scored') {
       this.bannerEl.classList.add('visible');
-      const isDouble = (state.lastGoalPoints ?? 1) >= 2;
-      this.bannerTitleEl.textContent = isDouble ? '2X GOAL!' : 'GOAL!';
+      const goalPoints = state.lastGoalPoints ?? 1;
+      this.bannerTitleEl.textContent = goalPoints >= 2 ? `${goalPoints}X GOAL!` : 'GOAL!';
       this.bannerTitleEl.className = `banner-title ${state.lastScoringTeam ?? 'neutral'}`;
       const scorer = state.players.find((p) => p.id === state.lastScorerId);
       const teamLabel = (state.lastScoringTeam ?? 'blue').toUpperCase();
-      const ptsSuffix = isDouble ? ' (+2 PTS!)' : ' SCORES!';
+      const ptsSuffix = goalPoints >= 2 ? ` (+${goalPoints} PTS!)` : ' SCORES!';
       this.bannerSubEl.textContent = scorer
         ? `${teamLabel} #${scorer.jerseyNumber}${ptsSuffix}`
         : `${teamLabel}${ptsSuffix}`;

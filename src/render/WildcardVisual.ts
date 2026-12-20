@@ -1,14 +1,18 @@
 import * as THREE from 'three';
 import type { WildcardCardKind, WildcardPickup } from '../sim/types.ts';
 
-function createCardFaceTexture(kind: WildcardCardKind): THREE.CanvasTexture {
+function createCardFaceTexture(kind: WildcardCardKind | 'rainbow'): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 192;
   canvas.height = 256;
   const ctx = canvas.getContext('2d')!;
 
   const grad = ctx.createLinearGradient(0, 0, 192, 256);
-  if (kind === 'weather') {
+  if (kind === 'rainbow') {
+    ['#ff4d6d', '#ffb347', '#ffe066', '#5cff8f', '#4dd8ff', '#8b6dff', '#ff6bd6'].forEach((c, i, all) =>
+      grad.addColorStop(i / (all.length - 1), c),
+    );
+  } else if (kind === 'weather') {
     grad.addColorStop(0, '#38d9f5');
     grad.addColorStop(0.5, '#8b5cf6');
     grad.addColorStop(1, '#ec4899');
@@ -25,7 +29,7 @@ function createCardFaceTexture(kind: WildcardCardKind): THREE.CanvasTexture {
   ctx.roundRect(14, 14, 164, 228, 16);
   ctx.fill();
 
-  const accent = kind === 'weather' ? '#5eead4' : '#ffe066';
+  const accent = kind === 'weather' ? '#5eead4' : kind === 'rainbow' ? '#ffffff' : '#ffe066';
   ctx.strokeStyle = accent;
   ctx.lineWidth = 6;
   ctx.stroke();
@@ -42,6 +46,14 @@ function createCardFaceTexture(kind: WildcardCardKind): THREE.CanvasTexture {
     ctx.lineTo(98, 104);
     ctx.closePath();
     ctx.fill();
+  } else if (kind === 'rainbow') {
+    const qGrad = ctx.createLinearGradient(40, 50, 150, 190);
+    ['#ff4d6d', '#ffe066', '#5cff8f', '#4dd8ff', '#c58bff'].forEach((c, i, all) => qGrad.addColorStop(i / (all.length - 1), c));
+    ctx.fillStyle = qGrad;
+    ctx.font = '900 132px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', 96, 124);
   } else {
     ctx.fillStyle = '#ffe066';
     ctx.font = '900 132px system-ui, sans-serif';
@@ -68,7 +80,8 @@ interface CardSlotVisual {
   ringMat: THREE.MeshBasicMaterial;
   beamMesh: THREE.Mesh;
   beamMat: THREE.MeshBasicMaterial;
-  kind: WildcardCardKind;
+  /** Which material set the slot currently shows ('rainbow' = gold card in the Mystic stadium). */
+  look: WildcardCardKind | 'rainbow';
 }
 
 const MAX_POOL = 5;
@@ -80,6 +93,9 @@ export class WildcardVisual {
   public readonly root = new THREE.Group();
   private readonly goldMats: THREE.Material[];
   private readonly weatherMats: THREE.Material[];
+  private readonly rainbowMats: THREE.Material[];
+  private readonly rainbowEdge: THREE.MeshStandardMaterial;
+  private rainbow = false;
   private readonly pool: CardSlotVisual[] = [];
 
   constructor() {
@@ -121,6 +137,25 @@ export class WildcardVisual {
       weatherFace,
       weatherFace,
     ];
+
+    this.rainbowEdge = new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      emissive: 0xff66cc,
+      emissiveIntensity: 1.0,
+      roughness: 0.2,
+      metalness: 0.6,
+    });
+    const rainbowTex = createCardFaceTexture('rainbow');
+    const rainbowFace = new THREE.MeshStandardMaterial({
+      map: rainbowTex,
+      emissiveMap: rainbowTex,
+      emissive: 0xffffff,
+      emissiveIntensity: 0.75,
+      roughness: 0.25,
+      metalness: 0.3,
+    });
+    const re = this.rainbowEdge;
+    this.rainbowMats = [re, re, re, re, rainbowFace, rainbowFace];
 
     const cardGeo = new THREE.BoxGeometry(0.68, 0.94, 0.08);
     const ringGeo = new THREE.RingGeometry(0.68, 0.96, 32);
@@ -165,12 +200,18 @@ export class WildcardVisual {
         ringMat,
         beamMesh,
         beamMat,
-        kind: 'gold',
+        look: 'gold',
       });
     }
   }
 
+  /** In the Mystic stadium gold wildcards glow rainbow instead of yellow. */
+  public setRainbow(on: boolean): void {
+    this.rainbow = on;
+  }
+
   public sync(cards: readonly WildcardPickup[], simTime: number): void {
+    if (this.rainbow) this.rainbowEdge.emissive.setHSL((simTime * 0.35) % 1, 1, 0.5);
     for (let i = 0; i < this.pool.length; i += 1) {
       const slot = this.pool[i]!;
       const card = cards[i];
@@ -182,14 +223,23 @@ export class WildcardVisual {
       slot.group.visible = true;
       slot.group.position.set(card.pos.x, 0, card.pos.z);
 
-      if (slot.kind !== card.kind) {
-        slot.kind = card.kind;
+      const look = card.kind === 'gold' && this.rainbow ? 'rainbow' : card.kind;
+      if (slot.look !== look) {
+        slot.look = look;
         slot.cardMesh.material =
-          card.kind === 'weather' ? this.weatherMats : this.goldMats;
-        const hex = card.kind === 'weather' ? 0x5eead4 : 0xffe066;
-        const beamHex = card.kind === 'weather' ? 0x8b5cf6 : 0xffd166;
+          look === 'weather' ? this.weatherMats : look === 'rainbow' ? this.rainbowMats : this.goldMats;
+        const hex = look === 'weather' ? 0x5eead4 : 0xffe066;
+        const beamHex = look === 'weather' ? 0x8b5cf6 : 0xffd166;
         slot.ringMat.color.setHex(hex);
         slot.beamMat.color.setHex(beamHex);
+        slot.beamMat.opacity = look === 'rainbow' ? 0.32 : 0.2;
+      }
+      if (look === 'rainbow') {
+        // Hue cycles around the ring and beam; each card is offset a little.
+        const hue = (simTime * 0.35 + card.id * 0.17) % 1;
+        // Lightness 0.5 keeps full saturation (HSL here is in linear space).
+        slot.ringMat.color.setHSL(hue, 1, 0.5);
+        slot.beamMat.color.setHSL((hue + 0.15) % 1, 1, 0.5);
       }
 
       const phase = card.id * 1.3;

@@ -22,12 +22,16 @@ export type MatchFormat =
   | 'first_to_5'
   | 'timed_2m';
 
-export type StadiumTheme =
+/** The five regular stadiums, each tied to one weather effect. */
+export type BaseStadiumTheme =
   | 'grass_jungle'
   | 'fire_volcano'
   | 'ice_water'
   | 'earth_ground'
   | 'sky_cloud';
+
+/** 'mystic' is the secret 6th stadium, only reachable from a rare weather-card roll. */
+export type StadiumTheme = BaseStadiumTheme | 'mystic';
 
 export type WildcardCardKind = 'gold' | 'weather';
 
@@ -362,6 +366,10 @@ export interface MatchState {
   activeWeather: ActiveWeatherState | null;
   nextWildcardIn: number;
   nextThemeShiftIn: number;
+  /** Match-clock seconds left in the Mystic stadium (0 when not there). */
+  mysticRemaining: number;
+  /** Mystic can only happen once per match. */
+  mysticUsed: boolean;
   /** Events emitted during the most recent step() call. */
   events: MatchEvent[];
   config: MatchConfig;

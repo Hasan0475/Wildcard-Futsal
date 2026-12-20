@@ -111,6 +111,8 @@ export function createStubEngine(initialConfig?: Partial<MatchConfig>): Simulati
       activeWeather: null,
       nextWildcardIn: 0,
       nextThemeShiftIn: 0,
+      mysticRemaining: 0,
+      mysticUsed: false,
       events: [],
       config: { ...cfg },
       tuning: { ...tun },

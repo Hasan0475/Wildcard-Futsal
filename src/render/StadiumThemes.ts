@@ -171,6 +171,35 @@ export const THEME_PALETTES: Record<StadiumTheme, ThemePalette> = {
     ballPatch: '#2f8cff',
     ballAccent: '#ffd166',
   },
+  // Secret 6th stadium: a black pitch floating in a starry void under auroras.
+  mystic: {
+    skyHex: 0x020107,
+    fogHex: 0x05030d,
+    fogNear: 40,
+    fogFar: 110,
+    turfA: '#040309',
+    turfB: '#07050f',
+    turfAccent: 'rgba(170, 140, 255, 0.06)',
+    deckHex: 0x020107,
+    goalFloorHex: 0x0b0818,
+    boardHex: 0x0d0a1c,
+    railHex: 0xb58cff,
+    glassHex: 0x9f8cff,
+    glassOpacity: 0.12,
+    lineHex: 0xffffff,
+    hemiSkyHex: 0xb2a4ff,
+    hemiGroundHex: 0x0c0620,
+    hemiIntensity: 0.85,
+    keyLightHex: 0xece4ff,
+    keyLightIntensity: 1.35,
+    rimLightHex: 0xb066ff,
+    rimLightIntensity: 1.0,
+    particleHex: 0xffe066,
+    particleRise: false,
+    ballBase: '#f6f2ff',
+    ballPatch: '#7c4dff',
+    ballAccent: '#ffd23f',
+  },
 };
 
 export function createThemeTurfTexture(theme: StadiumTheme): THREE.CanvasTexture {
@@ -190,6 +219,25 @@ export function createThemeTurfTexture(theme: StadiumTheme): THREE.CanvasTexture
   // Theme-specific surface details
   if (theme === 'grass_jungle') {
     paintJungleTurf(ctx, canvas.width, canvas.height);
+  } else if (theme === 'mystic') {
+    // Near-black with faint nebula wisps and pin-prick stars.
+    const rnd = seeded(777);
+    const hues = ['rgba(120, 60, 255, 0.07)', 'rgba(40, 200, 255, 0.05)', 'rgba(255, 60, 200, 0.05)'];
+    for (let i = 0; i < 14; i += 1) {
+      const x = rnd() * canvas.width;
+      const y = rnd() * canvas.height;
+      const r = 80 + rnd() * 160;
+      const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+      g.addColorStop(0, hues[i % hues.length]!);
+      g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      ctx.fillStyle = g;
+      ctx.fillRect(x - r, y - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 260; i += 1) {
+      ctx.fillStyle = `rgba(255, 245, 210, ${0.15 + rnd() * 0.35})`;
+      const s = rnd() < 0.1 ? 2 : 1;
+      ctx.fillRect(rnd() * canvas.width, rnd() * canvas.height, s, s);
+    }
   } else if (theme === 'fire_volcano') {
     ctx.strokeStyle = 'rgba(255, 102, 34, 0.32)';
     ctx.lineWidth = 3;

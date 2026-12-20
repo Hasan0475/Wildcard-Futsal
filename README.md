@@ -45,6 +45,8 @@ Each stadium comes with its own turf, perimeter props, matching ball texture, th
 | **Canyon Earth** | Rhythmic desert stomp | **Earthquake** — violent 3-axis + roll screen shake, aggressive seismic rumble audio, and visual floor cracks |
 | **Sky Sanctuary** | Uplifting arcade anthem | **Dense Cloud Fog** — drifting moving clouds and mist rolling across the pitch |
 
+### Secret 6th Stadium: Mystic Realm Wildcard Mode, every Weather Card has a **10% chance** to tear open the **Mystic Realm** instead of its usual hazard (once per match). A floating black pitch with animated **rainbow-glowing lines**, aurora curtains, golden starfall, glowing trails behind every outfield player, **rainbow Wildcards** (no Weather Cards spawn here) and its own epic D-minor score. It lasts **90 seconds of match clock** (or until half/full time), then shifts back to a random regular stadium.
+
 ---
 
 ## Controls
@@ -84,7 +86,7 @@ Open `http://localhost:5173` in your browser.
 ```bash
 npm run dev        # Start local Vite dev server
 npm run typecheck  # Run strict TypeScript check (tsc --noEmit)
-npm test           # Run Vitest deterministic simulation test suite (48 tests)
+npm test           # Run Vitest deterministic simulation test suite (52 tests)
 npm run build      # Typecheck and build static production bundle into dist/
 npm run preview    # Preview the production build locally
 ```

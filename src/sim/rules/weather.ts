@@ -353,6 +353,8 @@ export function startWeatherFromCard(
   rng: Rng,
 ): void {
   if (state.activeWeather) endActiveWeather(state);
+  // No weather exists in the Mystic stadium.
+  if (state.theme === 'mystic') return;
   const type = THEME_TO_WEATHER[state.theme];
   const duration = WEATHER_META[type].duration;
   const weather: ActiveWeatherState = {

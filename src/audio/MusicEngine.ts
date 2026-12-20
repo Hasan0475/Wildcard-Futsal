@@ -1,4 +1,4 @@
-import type { StadiumTheme } from '../sim/types.ts';
+import type { BaseStadiumTheme, StadiumTheme } from '../sim/types.ts';
 
 interface TrackSpec {
   bpm: number;
@@ -16,7 +16,7 @@ function midiToHz(midi: number): number {
   return 440 * Math.pow(2, (midi - 69) / 12);
 }
 
-const TRACKS: Record<StadiumTheme, TrackSpec> = {
+const TRACKS: Record<BaseStadiumTheme, TrackSpec> = {
   // Tropical upbeat FIFA Street / marimba groove (C major / A minor)
   grass_jungle: {
     bpm: 124,
@@ -180,6 +180,10 @@ export class MusicEngine {
     if (!this.playing || !this.ctx || !this.masterGain) return;
     if (this.ctx.state !== 'running') return;
 
+    if (this.theme === 'mystic') {
+      this.scheduleMystic();
+      return;
+    }
     const track = TRACKS[this.theme];
     const stepDur = 60 / track.bpm / 4; // 16th-note step
 
@@ -193,6 +197,199 @@ export class MusicEngine {
       this.nextNoteTime += stepDur;
       this.stepIndex = (this.stepIndex + 1) % 16;
     }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Mystic Realm score: a 4-bar epic in D minor (Dm – Bb – F – C) with lush
+  // detuned pads, a delayed bell arpeggio, a brass-like hook every other pass,
+  // taiko-style drums and a cymbal swell at the top of each phrase.
+  // ---------------------------------------------------------------------------
+
+  private mysticLoop = 0;
+  private mysticDelayIn: GainNode | null = null;
+  private mysticDelay: DelayNode | null = null;
+
+  private mysticEcho(stepDur: number): GainNode {
+    const ctx = this.ctx!;
+    if (!this.mysticDelayIn) {
+      const input = ctx.createGain();
+      const delay = ctx.createDelay(2);
+      const feedback = ctx.createGain();
+      const tone = ctx.createBiquadFilter();
+      const wet = ctx.createGain();
+      tone.type = 'lowpass';
+      tone.frequency.value = 3200;
+      feedback.gain.value = 0.42;
+      wet.gain.value = 0.55;
+      input.connect(delay);
+      delay.connect(tone);
+      tone.connect(feedback);
+      feedback.connect(delay);
+      tone.connect(wet);
+      wet.connect(this.masterGain!);
+      this.mysticDelayIn = input;
+      this.mysticDelay = delay;
+    }
+    // Dotted-eighth echo locked to the tempo.
+    this.mysticDelay!.delayTime.value = stepDur * 3;
+    return this.mysticDelayIn;
+  }
+
+  private voice(
+    type: OscillatorType,
+    midi: number,
+    time: number,
+    dur: number,
+    peak: number,
+    attack: number,
+    filterHz: number,
+    dest: AudioNode,
+    detuneCents = 0,
+  ): void {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const filter = ctx.createBiquadFilter();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(midiToHz(midi), time);
+    osc.detune.setValueAtTime(detuneCents, time);
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(filterHz, time);
+    gain.gain.setValueAtTime(0.0001, time);
+    gain.gain.linearRampToValueAtTime(peak, time + attack);
+    gain.gain.setValueAtTime(peak, time + Math.max(attack, dur * 0.6));
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+    osc.connect(filter);
+    filter.connect(gain);
+    gain.connect(dest);
+    osc.start(time);
+    osc.stop(time + dur + 0.05);
+  }
+
+  private noiseHit(time: number, dur: number, peak: number, type: BiquadFilterType, hz: number, swell = false): void {
+    if (!this.noiseBuffer) return;
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    src.loop = true;
+    const filter = ctx.createBiquadFilter();
+    filter.type = type;
+    filter.frequency.setValueAtTime(hz, time);
+    const gain = ctx.createGain();
+    if (swell) {
+      gain.gain.setValueAtTime(0.0001, time);
+      gain.gain.exponentialRampToValueAtTime(peak, time + dur * 0.85);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+    } else {
+      gain.gain.setValueAtTime(peak, time);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + dur);
+    }
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(this.masterGain!);
+    src.start(time);
+    src.stop(time + dur + 0.02);
+  }
+
+  private drumBoom(time: number, from: number, to: number, peak: number, len: number): void {
+    const ctx = this.ctx!;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(from, time);
+    osc.frequency.exponentialRampToValueAtTime(to, time + len * 0.7);
+    gain.gain.setValueAtTime(peak, time);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + len);
+    osc.connect(gain);
+    gain.connect(this.masterGain!);
+    osc.start(time);
+    osc.stop(time + len + 0.02);
+  }
+
+  private scheduleMystic(): void {
+    const ctx = this.ctx!;
+    const stepDur = 60 / 92 / 4;
+    if (this.nextNoteTime < ctx.currentTime - 0.25) {
+      this.nextNoteTime = ctx.currentTime + 0.04;
+    }
+    while (this.nextNoteTime < ctx.currentTime + 0.14) {
+      this.scheduleMysticStep(this.stepIndex % 64, this.nextNoteTime, stepDur);
+      this.nextNoteTime += stepDur;
+      this.stepIndex = (this.stepIndex + 1) % 64;
+      if (this.stepIndex === 0) this.mysticLoop += 1;
+    }
+  }
+
+  private scheduleMysticStep(step: number, time: number, stepDur: number): void {
+    const out = this.masterGain!;
+    const echo = this.mysticEcho(stepDur);
+    const bar = Math.floor(step / 16);
+    const s = step % 16;
+    // Dm, Bb, F, C — pad voicings, bass roots and arpeggio tones.
+    const pads = [
+      [62, 65, 69, 74],
+      [58, 62, 65, 70],
+      [60, 65, 69, 72],
+      [60, 64, 67, 72],
+    ] as const;
+    const roots = [38, 34, 41, 36] as const;
+    const pad = pads[bar]!;
+    const root = roots[bar]!;
+
+    // Pads: slow-swelling detuned saws, one chord per bar.
+    if (s === 0) {
+      for (const note of pad) {
+        this.voice('sawtooth', note, time, stepDur * 16.5, 0.022, stepDur * 5, 1500, out, -9);
+        this.voice('sawtooth', note, time, stepDur * 16.5, 0.022, stepDur * 5, 1500, out, 9);
+      }
+      // Deep sub root under each chord.
+      this.voice('sine', root, time, stepDur * 16, 0.16, 0.08, 400, out);
+    }
+
+    // Pulsing octave bass on 8ths.
+    if (s % 2 === 0) {
+      const note = s % 4 === 0 ? root + 12 : root + 24;
+      this.voice('triangle', note, time, stepDur * 1.8, 0.12, 0.01, 700, out);
+    }
+
+    // Bell arpeggio through the echo, sparkling two octaves up.
+    const arpOrder = [0, 1, 2, 3, 1, 2, 3, 2, 0, 2, 1, 3, 2, 3, 1, 2] as const;
+    const arpNote = pad[arpOrder[s]!]! + 12;
+    this.voice('sine', arpNote, time, stepDur * 2.4, 0.07, 0.004, 6000, out);
+    this.voice('sine', arpNote, time, stepDur * 2.4, 0.05, 0.004, 6000, echo);
+    if (s % 4 === 2) this.voice('triangle', arpNote + 12, time, stepDur * 1.5, 0.025, 0.004, 7000, echo);
+
+    // Brass-like hook every other pass of the phrase.
+    if (this.mysticLoop % 2 === 1) {
+      const hook: ReadonlyArray<readonly [number, number, number]> = [
+        [0, 74, 6], [6, 76, 2], [8, 77, 4], [12, 81, 4],
+        [16, 82, 8], [24, 81, 4], [28, 77, 4],
+        [32, 77, 6], [38, 79, 2], [40, 81, 4], [44, 84, 4],
+        [48, 84, 6], [54, 83, 2], [56, 79, 8],
+      ];
+      for (const [at, note, len] of hook) {
+        if (at !== step) continue;
+        this.voice('sawtooth', note, time, stepDur * len, 0.05, 0.06, 2300, out, -6);
+        this.voice('sawtooth', note, time, stepDur * len, 0.05, 0.06, 2300, out, 6);
+        this.voice('square', note - 12, time, stepDur * len, 0.025, 0.06, 1400, echo);
+      }
+    }
+
+    // Taiko-style drums: big boom, mid hits, a long snare, and a roll into each phrase.
+    if (s === 0 || s === 6 || s === 10) this.drumBoom(time, s === 0 ? 110 : 90, 38, 0.42, 0.32);
+    if (s === 8) {
+      this.noiseHit(time, 0.38, 0.16, 'bandpass', 1300);
+      this.drumBoom(time, 220, 120, 0.12, 0.12);
+    }
+    if (s % 2 === 1) this.noiseHit(time, 0.04, 0.035, 'highpass', 7000);
+    if (bar === 3 && s >= 12) this.drumBoom(time, 160 - (s - 12) * 10, 70, 0.22 + (s - 12) * 0.05, 0.16);
+
+    // Cymbal swell into the top of the phrase, then a crash on the downbeat.
+    if (step === 48) this.noiseHit(time, stepDur * 16, 0.12, 'highpass', 4500, true);
+    if (step === 0) this.noiseHit(time, 1.6, 0.13, 'highpass', 3800);
+
+    // Occasional shooting-star chime high above everything.
+    if (s === 15 && (bar === 1 || bar === 3)) this.voice('sine', 96 + (bar === 1 ? 2 : 4), time, 1.2, 0.03, 0.005, 9000, echo);
   }
 
   private scheduleStep(

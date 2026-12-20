@@ -67,6 +67,7 @@ import {
   rollNextThemeShiftDelay,
   rollNextWildcardDelay,
   spawnWildcardCard,
+  leaveMysticIfActive,
   tickWildcardSystem,
   triggerThemeShiftNow,
   type WildcardCounters,
@@ -231,6 +232,8 @@ export function createSimulationEngine(initialConfig?: Partial<MatchConfig>): Si
       activeWeather: null,
       nextWildcardIn: isWildcard ? rollNextWildcardDelay(rng, true) : 0,
       nextThemeShiftIn: isWildcard ? rollNextThemeShiftDelay(rng) : 0,
+      mysticRemaining: 0,
+      mysticUsed: false,
       events: [],
       config,
       tuning,
@@ -320,9 +323,13 @@ export function createSimulationEngine(initialConfig?: Partial<MatchConfig>): Si
     }
     if (outcome === 'halftime') {
       startHalftime(state);
+      leaveMysticIfActive(state, rng);
       return;
     }
-    if (outcome === 'overtime_kickoff') startOvertime(state);
+    if (outcome === 'overtime_kickoff') {
+      startOvertime(state);
+      leaveMysticIfActive(state, rng);
+    }
     placeKickoff(state, kicking);
     clearCharges(state, locks);
     livePass = null;
@@ -600,10 +607,12 @@ export function createSimulationEngine(initialConfig?: Partial<MatchConfig>): Si
         }
         if (hint === 'halftime') {
           startHalftime(state);
+          leaveMysticIfActive(state, rng);
         } else if (hint === 'full_time') {
           endMatch(state, regulationWinner(state));
         } else if (hint === 'overtime') {
           startOvertime(state);
+          leaveMysticIfActive(state, rng);
         }
       }
 

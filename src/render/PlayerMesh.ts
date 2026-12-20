@@ -112,6 +112,15 @@ const OUTFITS: Record<StadiumTheme, OutfitPalette> = {
     stripeColor: 'rgba(255, 235, 165, 0.5)',
     collarColor: '#ffe066',
   },
+  mystic: {
+    trimHex: 0xc58bff,
+    shortsTintHex: 0x120c24,
+    sockHex: 0x1a1233,
+    bootHex: 0xffe066,
+    sleeveIsLong: true,
+    stripeColor: 'rgba(255, 230, 120, 0.75)',
+    collarColor: '#c58bff',
+  },
 };
 
 function createSeededRand(seed: number): () => number {
@@ -177,6 +186,21 @@ function createJerseyTexture(
     // Canyon horizontal sandstone bands
     ctx.fillRect(0, 22, 128, 10);
     ctx.fillRect(0, 96, 128, 14);
+  } else if (theme === 'mystic') {
+    // Scattered golden stars
+    const star = (cx: number, cy: number, r: number): void => {
+      ctx.beginPath();
+      for (let k = 0; k < 10; k += 1) {
+        const a = -Math.PI / 2 + (k * Math.PI) / 5;
+        const rr = k % 2 === 0 ? r : r * 0.45;
+        ctx.lineTo(cx + Math.cos(a) * rr, cy + Math.sin(a) * rr);
+      }
+      ctx.closePath();
+      ctx.fill();
+    };
+    for (const [sx, sy, sr] of [[22, 30, 9], [100, 24, 7], [64, 58, 6], [18, 96, 6], [108, 92, 9], [62, 112, 5]] as const) {
+      star(sx, sy, sr);
+    }
   } else if (theme === 'sky_cloud') {
     // Celestial gold wing sash
     ctx.beginPath();
@@ -359,6 +383,7 @@ export class PlayerVisual {
       ice_water: createJerseyTexture(jerseyNumber, team, 'ice_water'),
       earth_ground: createJerseyTexture(jerseyNumber, team, 'earth_ground'),
       sky_cloud: createJerseyTexture(jerseyNumber, team, 'sky_cloud'),
+      mystic: createJerseyTexture(jerseyNumber, team, 'mystic'),
     };
 
     // Ground contact shadow

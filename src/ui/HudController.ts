@@ -405,7 +405,7 @@ export class HudController {
   }
 
   /** Short punchy pop-up for big moments. Higher priority replaces a showing callout. */
-  public showCallout(text: string, tone: 'blue' | 'red' | 'gold' | 'cyan', priority = 1, durationMs = 1100): void {
+  public showCallout(text: string, tone: 'blue' | 'red' | 'gold' | 'cyan' | 'rainbow', priority = 1, durationMs = 1100): void {
     if (!this.calloutEl || !this.calloutTextEl) return;
     if (this.calloutTimerId !== null && priority < this.calloutPriority) return;
     this.calloutPriority = priority;
@@ -464,6 +464,13 @@ export class HudController {
           meta.desc,
           3800,
         );
+      } else if (ev.type === 'theme_shift' && ev.theme === 'mystic') {
+        this.showCallout('MYSTIC REALM!', 'rainbow', 4, 2600);
+        this.showEventToast(
+          'SECRET STADIUM UNLOCKED: MYSTIC REALM!',
+          'No weather here, only rainbow wildcards. 90 seconds of match clock!',
+          4200,
+        );
       } else if (ev.type === 'theme_shift' && ev.theme) {
         const meta = STADIUM_THEME_META[ev.theme];
         this.showEventToast(
@@ -512,6 +519,7 @@ export class HudController {
   }
 
   public syncState(state: MatchState, gamepadCount: number): void {
+    this.clockTagEl.classList.toggle('mystic', state.theme === 'mystic' && state.phase !== 'halftime');
     this.blueScoreEl.textContent = String(state.score.blue);
     this.redScoreEl.textContent = String(state.score.red);
 
@@ -523,9 +531,11 @@ export class HudController {
       this.clockTagEl.textContent =
         state.phase === 'halftime'
           ? 'HALF TIME'
-          : state.half === 1
-            ? 'WILDCARD · 1ST'
-            : 'WILDCARD · 2ND';
+          : state.theme === 'mystic'
+            ? `MYSTIC · ${formatClock(Math.max(0, state.mysticRemaining))}`
+            : state.half === 1
+              ? 'WILDCARD · 1ST'
+              : 'WILDCARD · 2ND';
     } else if (state.config.format === 'classic_2x3m') {
       this.clockTimeEl.textContent = formatClock(state.clockRemaining);
       this.clockTagEl.textContent =

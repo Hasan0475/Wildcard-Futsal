@@ -1,4 +1,5 @@
 import type {
+  BaseStadiumTheme,
   MatchConfig,
   MatchFormat,
   PlayerId,
@@ -99,7 +100,15 @@ export const WILDCARD = {
   WEATHER_DURATION: 18,
 } as const;
 
-export const ALL_STADIUM_THEMES: readonly StadiumTheme[] = [
+/** The secret 6th stadium: rare roll on a weather card, fixed stay, no weather. */
+export const MYSTIC = {
+  /** Chance a weather card opens the Mystic stadium instead of its weather (once per match). */
+  CHANCE: 0.1,
+  /** Match-clock seconds spent there before shifting back to a regular stadium. */
+  DURATION: 90,
+} as const;
+
+export const ALL_STADIUM_THEMES: readonly BaseStadiumTheme[] = [
   'grass_jungle',
   'fire_volcano',
   'ice_water',
@@ -116,9 +125,10 @@ export const STADIUM_THEME_META: Record<
   ice_water: { label: 'Glacier Rink', shortLabel: 'Ice', accent: '#38d9f5' },
   earth_ground: { label: 'Canyon Earth', shortLabel: 'Earth', accent: '#e09f54' },
   sky_cloud: { label: 'Sky Sanctuary', shortLabel: 'Sky', accent: '#90c8ff' },
+  mystic: { label: 'Mystic Realm', shortLabel: 'Mystic', accent: '#c58bff' },
 };
 
-export const THEME_TO_WEATHER: Record<StadiumTheme, WeatherEffectType> = {
+export const THEME_TO_WEATHER: Record<BaseStadiumTheme, WeatherEffectType> = {
   grass_jungle: 'acid_rain',
   fire_volcano: 'volcano_eruption',
   ice_water: 'ice_cracks',

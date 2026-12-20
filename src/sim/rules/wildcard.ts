@@ -3,6 +3,7 @@ import {
   ALL_WILDCARD_ABILITIES,
   BALL,
   isWildcardFormat,
+  MYSTIC,
   PITCH,
   teamAttackSign,
   WILDCARD,
@@ -10,6 +11,7 @@ import {
 } from '../constants.ts';
 import type {
   BallState,
+  BaseStadiumTheme,
   MatchState,
   PlayerId,
   PlayerState,
@@ -193,7 +195,7 @@ export function extraPlayerIdForTeam(team: TeamId): PlayerId {
 export function pickRandomTheme(
   rng: Rng,
   exclude?: StadiumTheme,
-): StadiumTheme {
+): BaseStadiumTheme {
   const pool = exclude
     ? ALL_STADIUM_THEMES.filter((t) => t !== exclude)
     : [...ALL_STADIUM_THEMES];
@@ -252,7 +254,9 @@ function findCardSpot(state: MatchState, rng: Rng): { x: number; z: number } {
   return { x: bestX, z: bestZ };
 }
 
-function rollCardKind(rng: Rng, requested?: WildcardCardKind): WildcardCardKind {
+function rollCardKind(state: MatchState, rng: Rng, requested?: WildcardCardKind): WildcardCardKind {
+  // The Mystic stadium has no weather: only gold wildcards spawn there.
+  if (state.theme === 'mystic') return 'gold';
   if (requested) return requested;
   return rng.next() < WILDCARD.WEATHER_CARD_CHANCE ? 'weather' : 'gold';
 }
@@ -272,7 +276,7 @@ export function spawnWildcardCard(
   const requested = opts?.count ?? 1 + Math.floor(rng.next() * 3);
   const count = Math.max(0, Math.min(requested, room));
   for (let i = 0; i < count; i += 1) {
-    const kind = rollCardKind(rng, opts?.kind);
+    const kind = rollCardKind(state, rng, opts?.kind);
     const spot = findCardSpot(state, rng);
     const card = {
       id: counters.nextCardId++,
@@ -418,6 +422,8 @@ export function triggerThemeShiftNow(
   const nextTheme = explicitTheme ?? pickRandomTheme(rng, state.theme);
   state.theme = nextTheme;
   state.nextThemeShiftIn = rollNextThemeShiftDelay(rng);
+  state.mysticRemaining = nextTheme === 'mystic' ? MYSTIC.DURATION : 0;
+  if (nextTheme === 'mystic') state.mysticUsed = true;
   state.events.push({
     type: 'theme_shift',
     time: state.simTime,
@@ -425,6 +431,20 @@ export function triggerThemeShiftNow(
     theme: nextTheme,
     intensity: 1,
   });
+}
+
+/** Send the match back to a random regular stadium if it is in the Mystic one. */
+export function leaveMysticIfActive(state: MatchState, rng: Rng): void {
+  if (state.theme === 'mystic') triggerThemeShiftNow(state, rng);
+}
+
+/**
+ * A weather card normally starts the current stadium's weather. Once per match,
+ * in Wildcard mode, it instead has a small chance to open the Mystic stadium.
+ */
+export function rollMystic(state: MatchState, rng: Rng): boolean {
+  if (state.mysticUsed || state.theme === 'mystic' || !isWildcardFormat(state.config.format)) return false;
+  return rng.next() < MYSTIC.CHANCE;
 }
 
 export function resolveInvinciblePushbacks(
@@ -555,7 +575,13 @@ function resolveCardPickups(state: MatchState, rng: Rng, counters: WildcardCount
         cardKind: 'weather',
         intensity: 1,
       });
-      startWeatherFromCard(state, claim.player.team, claim.player.id, counters.weather, rng);
+      if (rollMystic(state, rng)) {
+        triggerThemeShiftNow(state, rng, 'mystic');
+        // Any other weather cards vanish: there is no weather in the Mystic stadium.
+        for (const other of state.wildcardCards) if (other.kind === 'weather') removeIds.add(other.id);
+      } else {
+        startWeatherFromCard(state, claim.player.team, claim.player.id, counters.weather, rng);
+      }
     } else {
       const forced = counters.forcedAbilityByCardId.get(card.id);
       counters.forcedAbilityByCardId.delete(card.id);
@@ -619,9 +645,18 @@ export function tickWildcardSystem(
         state.nextWildcardIn = rollNextWildcardDelay(rng, false);
       }
 
-      state.nextThemeShiftIn -= dt;
-      if (state.nextThemeShiftIn <= 0) {
-        triggerThemeShiftNow(state, rng);
+      if (state.theme === 'mystic') {
+        // The Mystic stadium lasts a fixed 90s of match clock, then returns to a
+        // random regular stadium. The clock only runs during live play.
+        if (state.phase === 'playing') {
+          state.mysticRemaining -= dt;
+          if (state.mysticRemaining <= 0) triggerThemeShiftNow(state, rng);
+        }
+      } else {
+        state.nextThemeShiftIn -= dt;
+        if (state.nextThemeShiftIn <= 0) {
+          triggerThemeShiftNow(state, rng);
+        }
       }
     }
   }

@@ -895,3 +895,39 @@ body,
   font-size: 11px;
   color: var(--text-muted);
 }
+
+/* ---- Mystic Realm (secret 6th stadium) ---- */
+.callout.rainbow {
+  background: linear-gradient(90deg, #ff4d6d, #ffb347, #ffe066, #5cff8f, #4dd8ff, #8b6dff, #ff6bd6, #ff4d6d);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  filter: drop-shadow(0 0 14px rgba(197, 139, 255, 0.85)) drop-shadow(0 6px 18px rgba(0, 0, 0, 0.7));
+  font-size: clamp(38px, 6vw, 68px);
+}
+
+.callout.rainbow.visible {
+  animation: calloutPop 2.6s cubic-bezier(0.2, 0.9, 0.2, 1.15) forwards, rainbowSlide 1.6s linear infinite;
+}
+
+.sb-clock-tag.mystic {
+  background: linear-gradient(90deg, #ff6b8b, #ffe066, #6dffa8, #6de2ff, #b48cff, #ff6b8b);
+  background-size: 200% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  animation: rainbowSlide 2.4s linear infinite;
+}
+
+@keyframes rainbowSlide {
+  from {
+    background-position: 0% 50%;
+  }
+  to {
+    background-position: 200% 50%;
+  }
+}

@@ -42,6 +42,11 @@ function createNetTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+/** Every pitch-marking mesh, so the Mystic stadium can swap in rainbow materials. */
+const lineMeshes: THREE.Mesh[] = [];
+/** Wider soft copies of the markings that only show in the Mystic stadium. */
+const lineHalos: THREE.Mesh[] = [];
+
 function addLineBox(
   parent: THREE.Group,
   w: number,
@@ -54,6 +59,52 @@ function addLineBox(
   mesh.rotation.x = -Math.PI / 2;
   mesh.position.set(x, 0.012, z);
   parent.add(mesh);
+  lineMeshes.push(mesh);
+  for (const grow of [0.16, 0.42]) {
+    const halo = new THREE.Mesh(new THREE.PlaneGeometry(w + grow, d + grow), mat);
+    halo.rotation.x = -Math.PI / 2;
+    halo.position.set(x, 0.008, z);
+    halo.userData.grow = grow;
+    halo.visible = false;
+    parent.add(halo);
+    lineHalos.push(halo);
+  }
+}
+
+/**
+ * Animated rainbow for the Mystic stadium's markings: hue flows along the
+ * pitch over time. Shared time uniform; opacity differs per layer.
+ */
+function createRainbowLineMaterial(time: { value: number }, opacity: number): THREE.ShaderMaterial {
+  return new THREE.ShaderMaterial({
+    uniforms: { uTime: time, uOpacity: { value: opacity } },
+    vertexShader: /* glsl */ `
+      varying vec3 vWorld;
+      void main() {
+        vec4 w = modelMatrix * vec4(position, 1.0);
+        vWorld = w.xyz;
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform float uTime;
+      uniform float uOpacity;
+      varying vec3 vWorld;
+      vec3 hsv2rgb(vec3 c) {
+        vec3 p = abs(fract(c.xxx + vec3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0);
+        return c.z * mix(vec3(1.0), clamp(p - 1.0, 0.0, 1.0), c.y);
+      }
+      void main() {
+        float hue = fract((vWorld.x * 0.045 + vWorld.z * 0.03) - uTime * 0.18);
+        float pulse = 0.85 + 0.15 * sin(uTime * 3.0 + vWorld.x * 0.6);
+        vec3 col = hsv2rgb(vec3(hue, 0.85, 1.0)) * pulse;
+        gl_FragColor = vec4(col, uOpacity);
+      }
+    `,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
 }
 
 function buildMiniGoal(
@@ -278,12 +329,46 @@ function buildThemeProps(): Record<StadiumTheme, THREE.Group> {
     sky.add(cloud);
   });
 
+  // 6) Mystic: floating glowing crystals with orbiting rune rings
+  const mystic = new THREE.Group();
+  const crystalColors = [0xb388ff, 0x5ce1ff, 0xff7ad9, 0xffe066, 0x7cffb2];
+  const floaters: Array<{ obj: THREE.Object3D; baseY: number; phase: number; spin: number }> = [];
+  ringPositions.forEach(([x, z], idx) => {
+    const hex = crystalColors[idx % crystalColors.length]!;
+    const holder = new THREE.Group();
+    const gem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.55 + (idx % 2) * 0.2, 0),
+      new THREE.MeshStandardMaterial({
+        color: hex,
+        emissive: hex,
+        emissiveIntensity: 0.9,
+        roughness: 0.2,
+        metalness: 0.3,
+        flatShading: true,
+      }),
+    );
+    gem.scale.set(0.8, 1.6, 0.8);
+    holder.add(gem);
+    const rune = new THREE.Mesh(
+      new THREE.TorusGeometry(0.95, 0.03, 6, 40),
+      new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity: 0.7 }),
+    );
+    rune.rotation.x = Math.PI / 2 + 0.35;
+    holder.add(rune);
+    const baseY = 1.6 + (idx % 3) * 0.35;
+    holder.position.set(x, baseY, z);
+    mystic.add(holder);
+    floaters.push({ obj: holder, baseY, phase: idx * 1.7, spin: 0.4 + (idx % 3) * 0.25 });
+  });
+  mystic.userData.floaters = floaters;
+
   return {
     grass_jungle: jungle,
     fire_volcano: volcano,
     ice_water: ice,
     earth_ground: earth,
     sky_cloud: sky,
+    mystic,
   };
 }
 
@@ -296,6 +381,7 @@ export function buildPitchVisuals(): PitchVisuals {
     ice_water: createThemeTurfTexture('ice_water'),
     earth_ground: createThemeTurfTexture('earth_ground'),
     sky_cloud: createThemeTurfTexture('sky_cloud'),
+    mystic: createThemeTurfTexture('mystic'),
   };
 
   const jungleFloorTex = createJungleFloorTexture();
@@ -329,6 +415,13 @@ export function buildPitchVisuals(): PitchVisuals {
     opacity: 0.88,
   });
   const lw = 0.09;
+  lineMeshes.length = 0;
+  lineHalos.length = 0;
+  // Mystic stadium: rainbow core lines plus two soft glow layers.
+  const rainbowTime = { value: 0 };
+  const rainbowCoreMat = createRainbowLineMaterial(rainbowTime, 1);
+  const rainbowHaloMat = createRainbowLineMaterial(rainbowTime, 0.32);
+  const rainbowOuterMat = createRainbowLineMaterial(rainbowTime, 0.12);
 
   addLineBox(group, PITCH.LENGTH, lw, 0, -PITCH.HALF_WIDTH + lw / 2, lineMat);
   addLineBox(group, PITCH.LENGTH, lw, 0, PITCH.HALF_WIDTH - lw / 2, lineMat);
@@ -347,11 +440,30 @@ export function buildPitchVisuals(): PitchVisuals {
   circle.rotation.x = -Math.PI / 2;
   circle.position.y = 0.012;
   group.add(circle);
+  lineMeshes.push(circle);
 
   const spot = new THREE.Mesh(new THREE.CircleGeometry(0.16, 20), lineMat);
   spot.rotation.x = -Math.PI / 2;
   spot.position.y = 0.013;
   group.add(spot);
+  lineMeshes.push(spot);
+
+  for (const grow of [0.08, 0.21]) {
+    const ringHalo = new THREE.Mesh(
+      new THREE.RingGeometry(
+        PITCH.CENTER_CIRCLE_RADIUS - lw * 0.5 - grow,
+        PITCH.CENTER_CIRCLE_RADIUS + lw * 0.5 + grow,
+        64,
+      ),
+      lineMat,
+    );
+    ringHalo.rotation.x = -Math.PI / 2;
+    ringHalo.position.y = 0.008;
+    ringHalo.userData.grow = grow * 2;
+    ringHalo.visible = false;
+    group.add(ringHalo);
+    lineHalos.push(ringHalo);
+  }
 
   for (const side of [-1, 1] as const) {
     const xOuter = side * PITCH.HALF_LENGTH;
@@ -520,6 +632,40 @@ export function buildPitchVisuals(): PitchVisuals {
   const particles = new THREE.Points(particleGeo, particleMat);
   group.add(particles);
 
+  // Mystic: the stadium floats in a void, so the deck is swapped for a dark
+  // platform slab with a glowing rainbow rim.
+  const platform = new THREE.Group();
+  const slabW = PITCH.LENGTH + 1.4;
+  const slabD = PITCH.WIDTH + 1.4;
+  const slab = new THREE.Mesh(
+    new THREE.BoxGeometry(slabW, 0.9, slabD),
+    new THREE.MeshStandardMaterial({ color: 0x0a0716, roughness: 0.6, metalness: 0.3 }),
+  );
+  slab.position.y = -0.47;
+  platform.add(slab);
+  for (const [w, d, x, z] of [
+    [slabW, 0.07, 0, -slabD / 2],
+    [slabW, 0.07, 0, slabD / 2],
+    [0.07, slabD, -slabW / 2, 0],
+    [0.07, slabD, slabW / 2, 0],
+  ] as const) {
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(w, 0.07, d), rainbowCoreMat);
+    rim.position.set(x, -0.04, z);
+    platform.add(rim);
+    const glow = new THREE.Mesh(new THREE.BoxGeometry(w + 0.25, 0.5, d + 0.25), rainbowOuterMat);
+    glow.position.set(x, -0.3, z);
+    platform.add(glow);
+  }
+  platform.visible = false;
+  group.add(platform);
+  const mysticFloaters = propGroups.mystic.userData.floaters as Array<{
+    obj: THREE.Object3D;
+    baseY: number;
+    phase: number;
+    spin: number;
+  }>;
+  let ambientClock = 0;
+
   let currentTheme: StadiumTheme = 'grass_jungle';
 
   function applyTheme(theme: StadiumTheme): void {
@@ -551,9 +697,26 @@ export function buildPitchVisuals(): PitchVisuals {
     for (const [k, g] of Object.entries(propGroups)) {
       g.visible = k === theme;
     }
+
+    const mystic = theme === 'mystic';
+    for (const m of lineMeshes) m.material = mystic ? rainbowCoreMat : lineMat;
+    for (const h of lineHalos) {
+      h.visible = mystic;
+      h.material = (h.userData.grow as number) < 0.3 ? rainbowHaloMat : rainbowOuterMat;
+    }
+    deck.visible = !mystic;
+    platform.visible = mystic;
   }
 
   function updateAmbient(dt: number, simTime: number): void {
+    ambientClock += dt;
+    rainbowTime.value = ambientClock;
+    if (currentTheme === 'mystic') {
+      for (const f of mysticFloaters) {
+        f.obj.position.y = f.baseY + Math.sin(ambientClock * 1.3 + f.phase) * 0.25;
+        f.obj.rotation.y = ambientClock * f.spin + f.phase;
+      }
+    }
     const pal = THEME_PALETTES[currentTheme];
     const posAttr = particleGeo.getAttribute('position') as THREE.BufferAttribute;
     const arr = posAttr.array as Float32Array;

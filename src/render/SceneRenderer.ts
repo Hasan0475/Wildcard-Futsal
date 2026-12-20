@@ -13,6 +13,7 @@ import { buildPitchVisuals, type PitchVisuals } from './PitchBuilder.ts';
 import { PlayerVisual, type PlayerAuraFlags } from './PlayerMesh.ts';
 import { THEME_PALETTES } from './StadiumThemes.ts';
 import { AmbientLife } from './AmbientLife.ts';
+import { MysticVisuals, type TrailSource } from './MysticVisuals.ts';
 import { WeatherVisuals } from './WeatherVisuals.ts';
 import { WildcardVisual } from './WildcardVisual.ts';
 
@@ -43,6 +44,9 @@ export class SceneRenderer {
   private readonly camera: THREE.PerspectiveCamera;
   /** Cosmetic background creatures and the volcano backdrop. */
   readonly ambientLife: AmbientLife;
+  /** Aurora, starfall and player trails for the secret Mystic stadium. */
+  readonly mysticVisuals: MysticVisuals;
+  private readonly trailSources: TrailSource[] = [];
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly keyLight: THREE.DirectionalLight;
   private readonly rimLight: THREE.DirectionalLight;
@@ -135,6 +139,9 @@ export class SceneRenderer {
 
     this.ambientLife = new AmbientLife();
     this.scene.add(this.ambientLife.root);
+
+    this.mysticVisuals = new MysticVisuals();
+    this.scene.add(this.mysticVisuals.root);
 
     this.ballVisual = new BallVisual();
     this.scene.add(this.ballVisual.group);
@@ -322,6 +329,21 @@ export class SceneRenderer {
     this.wildcardVisual.sync(currState.wildcardCards, currState.simTime);
     this.pitch.updateAmbient(frameDt, currState.simTime);
     this.ambientLife.update(frameDt);
+    if (this.appliedTheme === 'mystic') {
+      this.trailSources.length = 0;
+      for (const p of currState.players) {
+        const pv = this.playerVisuals.get(p.id);
+        if (!pv) continue;
+        this.trailSources.push({
+          id: p.id,
+          team: p.team,
+          x: pv.root.position.x,
+          z: pv.root.position.z,
+          visible: pv.root.visible,
+        });
+      }
+    }
+    this.mysticVisuals.update(frameDt, this.trailSources, currState.simTime);
 
     const weatherOut = this.weatherVisuals.sync(
       currState.activeWeather,
@@ -428,6 +450,8 @@ export class SceneRenderer {
 
     this.pitch.applyTheme(theme);
     this.ambientLife.setTheme(theme);
+    this.mysticVisuals.setActive(theme === 'mystic');
+    this.wildcardVisual.setRainbow(theme === 'mystic');
     this.ballVisual.applyTheme(theme);
     this.extraBallVisual.applyTheme(theme);
     for (const pv of this.playerVisuals.values()) {

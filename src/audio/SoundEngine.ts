@@ -327,6 +327,7 @@ export class SoundEngine {
           break;
         case 'theme_shift':
           this.playThemeShiftRumble();
+          if (ev.theme === 'mystic') this.playMysticFanfare();
           break;
         case 'weather_start':
           this.playWeatherStart();
@@ -608,6 +609,51 @@ export class SoundEngine {
       osc.start(now + idx * 0.065);
       osc.stop(now + idx * 0.065 + 0.3);
     });
+  }
+
+  /** Shimmering rising harp sweep into a bright chord for the secret stadium. */
+  private playMysticFanfare(): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const now = ctx.currentTime + 0.35;
+    // D minor add9 arpeggio climbing three octaves.
+    const sweep = [293.66, 349.23, 440, 659.25, 587.33, 698.46, 880, 1318.5, 1174.7, 1396.9, 1760, 2637];
+    sweep.forEach((f, idx) => {
+      const t = now + idx * 0.055;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(f, t);
+      gain.gain.setValueAtTime(0.001, t);
+      gain.gain.linearRampToValueAtTime(0.09, t + 0.012);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.95);
+    });
+    // Sustained bright chord swelling in underneath.
+    const chordAt = now + sweep.length * 0.055;
+    for (const f of [587.33, 698.46, 880, 1174.7]) {
+      for (const detune of [-7, 7]) {
+        const osc = ctx.createOscillator();
+        const filter = ctx.createBiquadFilter();
+        const gain = ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(f, chordAt);
+        osc.detune.setValueAtTime(detune, chordAt);
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(2600, chordAt);
+        gain.gain.setValueAtTime(0.001, chordAt);
+        gain.gain.linearRampToValueAtTime(0.026, chordAt + 0.25);
+        gain.gain.exponentialRampToValueAtTime(0.001, chordAt + 2.2);
+        osc.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(chordAt);
+        osc.stop(chordAt + 2.3);
+      }
+    }
   }
 
   private playWildcardPickup(): void {

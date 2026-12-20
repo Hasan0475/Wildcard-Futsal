@@ -24,6 +24,7 @@ export class BallVisual {
       ice_water: createThemeBallTexture('ice_water'),
       earth_ground: createThemeBallTexture('earth_ground'),
       sky_cloud: createThemeBallTexture('sky_cloud'),
+      mystic: createThemeBallTexture('mystic'),
     };
 
     this.sphereMat = new THREE.MeshStandardMaterial({
@@ -70,8 +71,9 @@ export class BallVisual {
 
   public applyTheme(theme: StadiumTheme): void {
     this.sphereMat.map = this.themeTextures[theme];
-    this.sphereMat.emissive.setHex(theme === 'fire_volcano' ? 0x551800 : 0x000000);
-    this.sphereMat.emissiveIntensity = theme === 'fire_volcano' ? 0.38 : 0;
+    // Volcano balls smoulder; on the black Mystic pitch the ball glows softly so it stays easy to track.
+    this.sphereMat.emissive.setHex(theme === 'fire_volcano' ? 0x551800 : theme === 'mystic' ? 0x6a55c8 : 0x000000);
+    this.sphereMat.emissiveIntensity = theme === 'fire_volcano' ? 0.38 : theme === 'mystic' ? 0.55 : 0;
     this.sphereMat.needsUpdate = true;
   }
 

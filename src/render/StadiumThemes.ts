@@ -32,26 +32,26 @@ export interface ThemePalette {
 
 export const THEME_PALETTES: Record<StadiumTheme, ThemePalette> = {
   grass_jungle: {
-    skyHex: 0x0c1b18,
-    fogHex: 0x0c1b18,
+    skyHex: 0x07150d,
+    fogHex: 0x0a1c11,
     fogNear: 30,
     fogFar: 64,
-    turfA: '#1d7a46',
-    turfB: '#258f53',
-    turfAccent: 'rgba(170, 255, 190, 0.04)',
-    deckHex: 0x10241c,
-    goalFloorHex: 0x155231,
-    boardHex: 0x1f3629,
-    railHex: 0x52795e,
-    glassHex: 0xaef7cb,
-    glassOpacity: 0.16,
-    lineHex: 0xffffff,
-    hemiSkyHex: 0xdfffea,
-    hemiGroundHex: 0x183822,
-    hemiIntensity: 0.88,
-    keyLightHex: 0xfff8e2,
-    keyLightIntensity: 1.55,
-    rimLightHex: 0x6ff5a8,
+    turfA: '#175a30',
+    turfB: '#1b6436',
+    turfAccent: 'rgba(190, 255, 160, 0.05)',
+    deckHex: 0x0e2a17,
+    goalFloorHex: 0x124222,
+    boardHex: 0x3b2a1a,
+    railHex: 0x5f8a3a,
+    glassHex: 0xb8f5c8,
+    glassOpacity: 0.14,
+    lineHex: 0xf4fff0,
+    hemiSkyHex: 0xe2ffd8,
+    hemiGroundHex: 0x14301b,
+    hemiIntensity: 0.9,
+    keyLightHex: 0xfff4d6,
+    keyLightIntensity: 1.6,
+    rimLightHex: 0x7cf0a0,
     rimLightIntensity: 0.55,
     particleHex: 0xc8ff6e,
     particleRise: true,
@@ -188,7 +188,9 @@ export function createThemeTurfTexture(theme: StadiumTheme): THREE.CanvasTexture
   }
 
   // Theme-specific surface details
-  if (theme === 'fire_volcano') {
+  if (theme === 'grass_jungle') {
+    paintJungleTurf(ctx, canvas.width, canvas.height);
+  } else if (theme === 'fire_volcano') {
     ctx.strokeStyle = 'rgba(255, 102, 34, 0.32)';
     ctx.lineWidth = 3;
     for (let i = 0; i < 24; i += 1) {
@@ -239,6 +241,172 @@ export function createThemeTurfTexture(theme: StadiumTheme): THREE.CanvasTexture
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+/** Small seeded RNG so the painted textures look the same every load. */
+function seeded(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s + 0x6d2b79f5) >>> 0;
+    let t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const FLOWER_COLORS = ['#ff5d8f', '#ffd23f', '#ffffff', '#c77dff', '#ff8c42', '#7ad7ff'];
+
+function drawGrass(ctx: CanvasRenderingContext2D, w: number, h: number, count: number, rnd: () => number): void {
+  const greens = ['rgba(64, 150, 70, 0.55)', 'rgba(30, 95, 45, 0.6)', 'rgba(110, 190, 90, 0.35)', 'rgba(16, 60, 30, 0.5)'];
+  ctx.lineCap = 'round';
+  for (let i = 0; i < count; i += 1) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const len = 4 + rnd() * 7;
+    const lean = (rnd() - 0.5) * 5;
+    ctx.strokeStyle = greens[Math.floor(rnd() * greens.length)]!;
+    ctx.lineWidth = 1 + rnd() * 1.2;
+    ctx.beginPath();
+    ctx.moveTo(x, y);
+    ctx.quadraticCurveTo(x + lean * 0.3, y - len * 0.6, x + lean, y - len);
+    ctx.stroke();
+  }
+}
+
+function drawFlower(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, rnd: () => number): void {
+  const petals = 5;
+  const rot = rnd() * Math.PI;
+  ctx.fillStyle = color;
+  for (let p = 0; p < petals; p += 1) {
+    const a = rot + (p / petals) * Math.PI * 2;
+    ctx.beginPath();
+    ctx.ellipse(x + Math.cos(a) * r * 0.75, y + Math.sin(a) * r * 0.75, r * 0.6, r * 0.38, a, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.fillStyle = '#ffcf33';
+  ctx.beginPath();
+  ctx.arc(x, y, r * 0.38, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+/** A tapering, branching root creeping in from (x, y) along angle `a`. */
+function drawRoot(ctx: CanvasRenderingContext2D, x: number, y: number, a: number, len: number, width: number, rnd: () => number, depth = 0): void {
+  const segs = 7;
+  let px = x;
+  let py = y;
+  let ang = a;
+  for (let s = 0; s < segs; s += 1) {
+    const step = len / segs;
+    ang += (rnd() - 0.5) * 0.6;
+    const nx = px + Math.cos(ang) * step;
+    const ny = py + Math.sin(ang) * step;
+    const wdt = width * (1 - s / segs) + 0.8;
+    // Dark outline, then bark, then a thin highlight.
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(28, 18, 10, 0.75)';
+    ctx.lineWidth = wdt + 2.4;
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.lineTo(nx, ny);
+    ctx.stroke();
+    ctx.strokeStyle = '#5a3c24';
+    ctx.lineWidth = wdt;
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(150, 110, 70, 0.45)';
+    ctx.lineWidth = Math.max(0.8, wdt * 0.28);
+    ctx.beginPath();
+    ctx.moveTo(px - 1, py - 1);
+    ctx.lineTo(nx - 1, ny - 1);
+    ctx.stroke();
+    if (depth < 2 && s > 1 && s < segs - 1 && rnd() < 0.35) {
+      drawRoot(ctx, nx, ny, ang + (rnd() < 0.5 ? -1 : 1) * (0.5 + rnd() * 0.6), len * 0.45, wdt * 0.6, rnd, depth + 1);
+    }
+    px = nx;
+    py = ny;
+  }
+}
+
+/** Grassy, mossy jungle turf with flower clusters and roots creeping in from the walls. */
+function paintJungleTurf(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const rnd = seeded(1337);
+  // Darker moss patches.
+  for (let i = 0; i < 46; i += 1) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    const r = 20 + rnd() * 46;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, rnd() < 0.5 ? 'rgba(8, 40, 18, 0.45)' : 'rgba(70, 140, 50, 0.18)');
+    g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(x - r, y - r, r * 2, r * 2);
+  }
+  drawGrass(ctx, w, h, 9000, rnd);
+
+  // Roots creep in from the side walls and corners, staying out of the middle.
+  const edgeRoots: Array<[number, number, number]> = [];
+  for (let i = 0; i < 7; i += 1) edgeRoots.push([rnd() * w, -4, Math.PI / 2 + (rnd() - 0.5) * 0.9]);
+  for (let i = 0; i < 7; i += 1) edgeRoots.push([rnd() * w, h + 4, -Math.PI / 2 + (rnd() - 0.5) * 0.9]);
+  for (let i = 0; i < 3; i += 1) edgeRoots.push([-4, 60 + rnd() * (h - 120), (rnd() - 0.5) * 0.9]);
+  for (let i = 0; i < 3; i += 1) edgeRoots.push([w + 4, 60 + rnd() * (h - 120), Math.PI + (rnd() - 0.5) * 0.9]);
+  for (const [x, y, a] of edgeRoots) {
+    drawRoot(ctx, x, y, a, 60 + rnd() * 70, 5 + rnd() * 4, rnd);
+  }
+
+  // Flower clusters, denser toward the edges.
+  for (let i = 0; i < 70; i += 1) {
+    const edgeBias = rnd() < 0.7;
+    const x = rnd() * w;
+    const y = edgeBias ? (rnd() < 0.5 ? rnd() * h * 0.18 : h - rnd() * h * 0.18) : rnd() * h;
+    const color = FLOWER_COLORS[Math.floor(rnd() * FLOWER_COLORS.length)]!;
+    const n = 2 + Math.floor(rnd() * 4);
+    for (let k = 0; k < n; k += 1) {
+      drawFlower(ctx, x + (rnd() - 0.5) * 22, y + (rnd() - 0.5) * 16, 2.6 + rnd() * 2.2, color, rnd);
+    }
+  }
+  // Tiny clover leaves.
+  ctx.fillStyle = 'rgba(120, 200, 90, 0.35)';
+  for (let i = 0; i < 260; i += 1) {
+    const x = rnd() * w;
+    const y = rnd() * h;
+    for (let k = 0; k < 3; k += 1) {
+      const a = (k / 3) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.arc(x + Math.cos(a) * 2, y + Math.sin(a) * 2, 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+}
+
+/** Forest floor for the ground around the jungle stadium (tiles across the deck). */
+export function createJungleFloorTexture(): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  const rnd = seeded(4242);
+  ctx.fillStyle = '#123a1e';
+  ctx.fillRect(0, 0, 512, 512);
+  // Leaf litter and soil.
+  const litter = ['rgba(70, 45, 22, 0.55)', 'rgba(110, 80, 30, 0.45)', 'rgba(20, 70, 32, 0.6)', 'rgba(40, 100, 45, 0.5)'];
+  for (let i = 0; i < 700; i += 1) {
+    ctx.fillStyle = litter[Math.floor(rnd() * litter.length)]!;
+    ctx.beginPath();
+    ctx.ellipse(rnd() * 512, rnd() * 512, 3 + rnd() * 6, 1.5 + rnd() * 3, rnd() * Math.PI, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  drawGrass(ctx, 512, 512, 5200, rnd);
+  for (let i = 0; i < 40; i += 1) {
+    const color = FLOWER_COLORS[Math.floor(rnd() * FLOWER_COLORS.length)]!;
+    drawFlower(ctx, rnd() * 512, rnd() * 512, 2.5 + rnd() * 2, color, rnd);
+  }
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(12, 9);
   tex.anisotropy = 8;
   return tex;
 }

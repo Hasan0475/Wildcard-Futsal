@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PITCH, WILDCARD } from '../sim/constants.ts';
 import type { GoalScaleState, StadiumTheme } from '../sim/types.ts';
-import { createThemeTurfTexture, THEME_PALETTES } from './StadiumThemes.ts';
+import { createJungleFloorTexture, createThemeTurfTexture, THEME_PALETTES } from './StadiumThemes.ts';
 
 export interface PitchVisuals {
   group: THREE.Group;
@@ -190,13 +190,19 @@ function buildThemeProps(): Record<StadiumTheme, THREE.Group> {
   const jungle = new THREE.Group();
   const trunkMat = new THREE.MeshStandardMaterial({ color: 0x5c3d24, roughness: 0.9 });
   const leafMat = new THREE.MeshStandardMaterial({ color: 0x1c7a40, roughness: 0.75 });
+  const leafMatDark = new THREE.MeshStandardMaterial({ color: 0x14532d, roughness: 0.8 });
   ringPositions.forEach(([x, z], idx) => {
+    // The far side gets the canopy backdrop (AmbientLife) with a clear lane for
+    // the swinging monkeys, so only the side trees stay here.
+    if (idx <= 4) return;
     const tree = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.28, 2.2 + (idx % 3) * 0.5, 8), trunkMat);
     trunk.position.y = 1.1;
     const crown = new THREE.Mesh(new THREE.DodecahedronGeometry(1.15 + (idx % 2) * 0.35, 0), leafMat);
     crown.position.y = 2.4 + (idx % 3) * 0.3;
-    tree.add(trunk, crown);
+    const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.8, 0), leafMatDark);
+    crown2.position.set(0.6, 2.0 + (idx % 2) * 0.3, 0.4);
+    tree.add(trunk, crown, crown2);
     tree.position.set(x, 0, z);
     jungle.add(tree);
   });
@@ -206,6 +212,8 @@ function buildThemeProps(): Record<StadiumTheme, THREE.Group> {
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x261717, roughness: 0.9 });
   const lavaMat = new THREE.MeshBasicMaterial({ color: 0xff5a1f });
   ringPositions.forEach(([x, z], idx) => {
+    // Leave the gap behind the far wall clear for the erupting volcano backdrop.
+    if (idx === 3) return;
     const spike = new THREE.Mesh(
       new THREE.ConeGeometry(0.95 + (idx % 2) * 0.35, 2.8 + (idx % 3) * 0.9, 6),
       rockMat,
@@ -290,6 +298,7 @@ export function buildPitchVisuals(): PitchVisuals {
     sky_cloud: createThemeTurfTexture('sky_cloud'),
   };
 
+  const jungleFloorTex = createJungleFloorTexture();
   const deckMat = new THREE.MeshStandardMaterial({
     color: THEME_PALETTES.grass_jungle.deckHex,
     roughness: 0.92,
@@ -521,7 +530,15 @@ export function buildPitchVisuals(): PitchVisuals {
     turfMat.metalness = theme === 'ice_water' ? 0.15 : 0.04;
     turfMat.needsUpdate = true;
 
-    deckMat.color.setHex(pal.deckHex);
+    // Jungle gets a grassy forest floor outside the stadium; others a flat deck.
+    if (theme === 'grass_jungle') {
+      deckMat.map = jungleFloorTex;
+      deckMat.color.setHex(0xffffff);
+    } else {
+      deckMat.map = null;
+      deckMat.color.setHex(pal.deckHex);
+    }
+    deckMat.needsUpdate = true;
     goalFloorMat.color.setHex(pal.goalFloorHex);
     boardMat.color.setHex(pal.boardHex);
     railMat.color.setHex(pal.railHex);

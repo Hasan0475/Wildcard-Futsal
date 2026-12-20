@@ -12,6 +12,7 @@ import { BallVisual } from './BallMesh.ts';
 import { buildPitchVisuals, type PitchVisuals } from './PitchBuilder.ts';
 import { PlayerVisual, type PlayerAuraFlags } from './PlayerMesh.ts';
 import { THEME_PALETTES } from './StadiumThemes.ts';
+import { AmbientLife } from './AmbientLife.ts';
 import { WeatherVisuals } from './WeatherVisuals.ts';
 import { WildcardVisual } from './WildcardVisual.ts';
 
@@ -40,6 +41,8 @@ export class SceneRenderer {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
+  /** Cosmetic background creatures and the volcano backdrop. */
+  readonly ambientLife: AmbientLife;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly keyLight: THREE.DirectionalLight;
   private readonly rimLight: THREE.DirectionalLight;
@@ -129,6 +132,9 @@ export class SceneRenderer {
 
     this.pitch = buildPitchVisuals();
     this.scene.add(this.pitch.group);
+
+    this.ambientLife = new AmbientLife();
+    this.scene.add(this.ambientLife.root);
 
     this.ballVisual = new BallVisual();
     this.scene.add(this.ballVisual.group);
@@ -315,6 +321,7 @@ export class SceneRenderer {
 
     this.wildcardVisual.sync(currState.wildcardCards, currState.simTime);
     this.pitch.updateAmbient(frameDt, currState.simTime);
+    this.ambientLife.update(frameDt);
 
     const weatherOut = this.weatherVisuals.sync(
       currState.activeWeather,
@@ -420,6 +427,7 @@ export class SceneRenderer {
     this.rimLight.intensity = pal.rimLightIntensity;
 
     this.pitch.applyTheme(theme);
+    this.ambientLife.setTheme(theme);
     this.ballVisual.applyTheme(theme);
     this.extraBallVisual.applyTheme(theme);
     for (const pv of this.playerVisuals.values()) {

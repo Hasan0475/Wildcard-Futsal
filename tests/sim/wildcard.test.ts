@@ -192,6 +192,46 @@ describe('wildcard mode & stadium themes', () => {
     expect(expired.players.some((p) => p.id === 'blue-2')).toBe(false);
   });
 
+  it('keeps the human on their own player when the bonus teammate receives their pass', () => {
+    const engine = createSimulationEngine({
+      mode: '1p_ai',
+      difficulty: 'medium',
+      format: 'wildcard',
+      seed: 5,
+      keepers: false,
+    });
+    const live = waitUntilPlaying(engine);
+    engine.triggerWildcardSpawn?.('extra_teammate');
+    const blue0 = live.players.find((p) => p.id === 'blue-0')!;
+    blue0.pos.x = live.wildcardCard!.pos.x;
+    blue0.pos.z = live.wildcardCard!.pos.z;
+    engine.step({ humans: {} }, DT);
+
+    // Bonus teammate stands in the passing lane between the two regular players.
+    const spots = { 'blue-0': [-3, 0], 'blue-2': [-0.5, 0], 'blue-1': [4, 0], 'red-0': [8, 5], 'red-1': [8, -5] };
+    for (const [id, [x, z]] of Object.entries(spots)) {
+      const p = live.players.find((q) => q.id === id)!;
+      p.pos.x = x!;
+      p.pos.z = z!;
+      p.vel.x = 0;
+      p.vel.z = 0;
+    }
+    blue0.facing = 0;
+    live.ball.ownerId = 'blue-0';
+    live.ball.pos.x = -2.4;
+    live.ball.pos.z = 0;
+
+    engine.step({ humans: { 0: { ...createEmptyInput(), passPressed: true, passHeld: true } } }, DT);
+    engine.step({ humans: { 0: { ...createEmptyInput(), passReleased: true } } }, DT);
+    const received = until(engine, (s) => s.ball.ownerId === 'blue-2', 60);
+    expect(received.ball.ownerId).toBe('blue-2');
+
+    received.activeWildcards.find((e) => e.ability === 'extra_teammate')!.remaining = 0.01;
+    const expired = engine.step({ humans: {} }, DT);
+    expect(expired.players.some((p) => p.id === 'blue-2')).toBe(false);
+    expect(expired.players.find((p) => p.id === expired.activeHumanPlayers[0])?.controlledBy).toBe(0);
+  });
+
   it('boosts movement speed and preserves stamina with turbo_speed wildcard', () => {
     const engine = createSimulationEngine({
       mode: '1p_ai',

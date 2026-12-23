@@ -260,6 +260,8 @@ export function switchHumanTo(state: MatchState, slot: HumanSlot, nextId: Player
   const current = state.players.find((p) => p.id === currentId);
   const next = state.players.find((p) => p.id === nextId);
   if (!current || !next) return false;
+  // The bonus teammate is removed when its card expires, which would strand the human.
+  if (next.isExtraTeammate) return false;
   if (current.team !== next.team) return false;
   if (next.controlledBy !== 'ai' && next.controlledBy !== slot) return false;
   current.controlledBy = 'ai';

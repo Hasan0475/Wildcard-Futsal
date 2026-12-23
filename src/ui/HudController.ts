@@ -670,7 +670,8 @@ export class HudController {
       this.bannerEl.classList.remove('visible');
     }
 
-    if (state.phase === 'full_time') {
+    // The finished match stays loaded behind the start menu, so don't cover that menu.
+    if (state.phase === 'full_time' && this.startModalEl.classList.contains('hidden')) {
       this.fullTimeModalEl.classList.remove('hidden');
       this.fullTimeBlueEl.textContent = String(state.score.blue);
       this.fullTimeRedEl.textContent = String(state.score.red);
